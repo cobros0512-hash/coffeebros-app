@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="커피브로스">
 <title>커피브로스 ERP</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon-180.png">
 <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" rel="stylesheet">
 <style>
 :root{--ink:#1c1a1b;--muted:#635d5e;--paper:#f6f5f4;--card:#fff;--line:#e3dfdc;--cherry:#7b1e2e;--tint:#f3e8ea}
@@ -82,7 +82,7 @@ function login(msg) {
   token = ''; me = null; sessionStorage.removeItem('t');
   const box = el('div', 'login'), img = el('img'), slot = el('div');
   img.src = 'icon.png'; img.alt = '커피브로스';
-  add(box, img, el('h1', '', '커피브로스 ERP'), el('p', 'note', msg || '대표가 초대한 구글 계정만 들어올 수 있습니다.'), slot);
+  add(box, img, el('h1', '', '커피브로스 ERP'), el('p', 'note', msg || '대표가 초대한 구글 계정만 들어올 수 있습니다.'), slot, installCard());
   app.replaceChildren(box);
   if (!API || !CLIENT_ID) return add(box, el('p', 'note', '아직 연결 전입니다.'));
   if (!window.google) return add(box, el('p', 'note', '구글 로그인을 불러오지 못했습니다. 화면을 새로 고쳐 주세요.'));
@@ -147,6 +147,7 @@ const DRAW = {
       return c;
     });
     sec('끝나지 않은 접수', d.open, '없습니다.', x => card(x.name || '(상호 없음)', [x.at + ' 접수 · ' + (x.from || ''), x.visit ? '방문 ' + x.visit : '방문일 없음', x.state + (x.who ? ' · ' + x.who : '')]));
+    add(box, installCard());
   },
   misu(box, d) {
     add(box, add(el('div', 'hero'), el('strong', '', won(d.sum))), el('p', 'note', d.rows.length + '줄 · 금액이 빈 줄 ' + d.blank + '줄. ' + d.note));
@@ -240,6 +241,23 @@ function reportForm(cust) {
     }
   };
   return f;
+}
+
+// 휴대폰 홈 화면에 앱으로 깔기 (앱스토어 없이)
+let installEvent = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e; });
+function installCard() {
+  if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) return null;   // 이미 앱으로 열었음
+  const ua = navigator.userAgent, kakao = /KAKAOTALK/i.test(ua), ios = /iPhone|iPad|iPod/.test(ua);
+  const how = el('p', 'note'), b = el('button', 'btn fill', kakao ? '인터넷 브라우저로 열기' : '휴대폰에 앱 깔기');
+  how.setAttribute('role', 'status');
+  b.onclick = () => {
+    if (kakao) location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.href);
+    else if (installEvent) { installEvent.prompt(); installEvent = null; }
+    else how.textContent = ios ? '사파리에서 공유 버튼(네모에 위 화살표)을 누르고 "홈 화면에 추가"를 누르세요.'
+      : '크롬 오른쪽 위 ⋮ 를 누르고 "앱 설치" 또는 "홈 화면에 추가"를 누르세요.';
+  };
+  return add(el('div', 'install'), add(el('div', 'acts'), b), how);
 }
 
 function go(k) { tab = k; render(); scrollTo(0, 0); }
