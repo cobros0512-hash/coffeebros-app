@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#7b1e2e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="커피브로스">
+<title>커피브로스 업무</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;700&family=Noto+Serif+KR:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#1c1a1b;--muted:#635d5e;--paper:#f4f3f1;--card:#fff;--line:#e3dfdc;--cherry:#7b1e2e;--tint:#f3e8ea}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--paper);color:var(--ink);font:18px/1.5 'IBM Plex Sans KR','Apple SD Gothic Neo',sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+.app{max-width:440px;margin:0 auto;padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--cherry);outline-offset:2px}
+header{background:var(--cherry);color:#fff;padding:calc(18px + env(safe-area-inset-top)) 20px 18px}
+header h1{font:700 25px/1.25 'Noto Serif KR',serif}header p{font-size:15px;opacity:.85}
+main{padding:4px 16px}
+h2{font-size:17px;margin:22px 4px 8px}
+.card,.hero{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:10px}
+.row{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.card b{font-size:19px;line-height:1.4}
+.card span{display:block;color:var(--muted);font-size:16px}
+.card em{font-style:normal;font-weight:700;white-space:nowrap}
+.hero{width:100%;text-align:left;margin-top:14px}
+.hero strong{display:block;font-size:34px;color:var(--cherry)}
+.note{color:var(--muted);font-size:15px;margin:10px 4px}
+.acts{display:flex;gap:8px;margin-top:12px}
+.btn{flex:1;min-height:50px;border-radius:12px;border:1.5px solid var(--cherry);background:var(--card);color:var(--cherry);font-weight:700;display:flex;align-items:center;justify-content:center;text-decoration:none;padding:0 12px}
+.btn.fill,.btn[aria-pressed=true]{background:var(--cherry);color:#fff}
+input{width:100%;min-height:52px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);padding:0 14px}
+form{display:flex;gap:8px;margin-top:14px}form .btn{flex:none}
+nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:440px;background:var(--card);border-top:1px solid var(--line);display:flex;padding:8px 6px calc(8px + env(safe-area-inset-bottom));gap:4px}
+nav button{flex:1;border:0;background:none;color:var(--muted);min-height:52px;border-radius:12px;font-size:16px}
+nav button[aria-current=page]{color:var(--cherry);background:var(--tint);font-weight:700}
+.login{min-height:90vh;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:18px;padding:24px;text-align:center}
+.login img{width:200px;height:200px;border-radius:50%}
+.login h1{font:700 26px 'Noto Serif KR',serif}
+</style>
+</head>
+<body>
+<div class="app" id="app"></div>
+<script>
+// 배포 때 채움: ERP 앱 배포 주소, 구글 로그인 키(클라이언트 ID). 둘 다 비밀 값이 아님.
+const API = '', CLIENT_ID = '';
+
+let token = sessionStorage.getItem('t') || '', me = null, tab = 'home', sub = '';
+const app = document.getElementById('app');
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function add(p, ...c) { p.append(...c.filter(Boolean)); return p; }
+const won = n => Number(n || 0).toLocaleString('ko-KR') + '원';
+function card(title, lines, right) {
+  const c = add(el('div', 'card'), add(el('div', 'row'), el('b', '', title), right ? el('em', '', right) : null));
+  (lines || []).forEach(t => t && add(c, el('span', '', t)));
+  return c;
+}
+function link(text, href) { const a = el('a', 'btn', text); a.href = href; a.target = '_blank'; a.rel = 'noopener'; return a; }
+
+async function api(op, arg) {
+  // 머리글을 붙이지 않는다 → 브라우저의 사전 확인(preflight) 없이 Apps Script 로 감
+  const j = await (await fetch(API, { method: 'POST', body: JSON.stringify({ t: token, op, arg }) })).json();
+  if (j.err) throw new Error(j.err);
+  return j.data;
+}
+const SAY = { denied: '이 계정에는 권한이 없습니다. 대표님께 초대를 부탁해 주세요.', auth: '로그인이 끝났습니다. 다시 로그인해 주세요.' };
+const say = e => SAY[e.message] || '불러오지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.';
+
+function login(msg) {
+  token = ''; me = null; sessionStorage.removeItem('t');
+  const box = el('div', 'login'), img = el('img'), slot = el('div');
+  img.src = 'icon.png'; img.alt = '커피브로스';
+  add(box, img, el('h1', '', '직원 업무 앱'), el('p', 'note', msg || '대표가 초대한 구글 계정만 들어올 수 있습니다.'), slot);
+  app.replaceChildren(box);
+  if (!API || !CLIENT_ID) return add(box, el('p', 'note', '아직 연결 전입니다.'));
+  if (!window.google) return add(box, el('p', 'note', '구글 로그인을 불러오지 못했습니다. 화면을 새로 고쳐 주세요.'));
+  google.accounts.id.initialize({ client_id: CLIENT_ID, auto_select: !msg, callback: r => { token = r.credential; sessionStorage.setItem('t', token); start(); } });
+  google.accounts.id.renderButton(slot, { size: 'large', width: 280, locale: 'ko' });
+}
+
+async function start() {
+  if (!token) return login();
+  app.replaceChildren(el('p', 'note', '불러오는 중입니다…'));
+  try { me = await api('me'); render(); } catch (e) { login(say(e)); }
+}
+
+const MONEY = [['misu', '미수'], ['bill', '청구'], ['rent', '렌탈']];
+function tabs() {
+  const t = [['home', '홈']];
+  if (me.can.client) t.push(['client', '거래처']);
+  if (MONEY.some(m => me.can[m[0]])) t.push(['money', '돈']);
+  if (me.owner) t.push(['board', '진척']);
+  return t;
+}
+
+/** 자료를 불러와 box 에 그린다. */
+async function load(box, op, draw, arg) {
+  box.replaceChildren(el('p', 'note', '불러오는 중입니다…'));
+  try { const d = await api(op, arg); box.replaceChildren(); draw(box, d); }
+  catch (e) { if (e.message === 'auth') return login(say(e)); box.replaceChildren(el('p', 'note', say(e))); }
+}
+
+const DRAW = {
+  today(box, d) {
+    if (d.misu && !d.misu.err) {
+      const h = add(el('button', 'hero'), el('span', '', '받을 돈'), el('strong', '', won(d.misu.sum)), el('span', 'note', d.misu.count + '건 · 눌러서 보기'));
+      h.onclick = () => { sub = 'misu'; go('money'); }; add(box, h);
+    }
+    const sec = (title, list, none, draw) => {
+      if (!list) return;                       // 권한이 없으면 서버가 아예 안 보냄
+      add(box, el('h2', '', title));
+      if (list.err) return add(box, el('p', 'note', '이 칸을 불러오지 못했습니다.'));
+      add(box, ...(list.length ? list.map(draw) : [el('p', 'note', none)]));
+    };
+    sec('대표님 할 일', d.todo, '없습니다.', x => card(x.todo, [x.area + ' · ' + x.name]));
+    sec('오늘·내일 일정', d.cal, '일정이 없습니다.', x => {
+      const c = card(x.title, [x.at, x.where]);
+      if (x.where) add(c, add(el('div', 'acts'), link('길 안내', 'https://map.naver.com/p/search/' + encodeURIComponent(x.where))));
+      return c;
+    });
+    sec('끝나지 않은 접수', d.open, '없습니다.', x => card(x.name || '(상호 없음)', [x.at + ' 접수 · ' + (x.from || ''), x.visit ? '방문 ' + x.visit : '방문일 없음', x.state + (x.who ? ' · ' + x.who : '')]));
+  },
+  misu(box, d) {
+    add(box, add(el('div', 'hero'), el('strong', '', won(d.sum))), el('p', 'note', d.rows.length + '줄 · 금액이 빈 줄 ' + d.blank + '줄. ' + d.note));
+    add(box, ...d.rows.map(x => card(x.name, [x.date + ' · ' + (x.by || ''), x.amount || '금액이 비어 있음'], x.won ? won(x.won) : '')));
+  },
+  bills(box, d) {
+    d.forEach(m => add(box, el('h2', '', m.month + ' · 발행 ' + won(m.sent) + (m.draft ? ' · 초안 ' + won(m.draft) : '')),
+      ...m.rows.map(x => card(x.to, [x.what, x.state + (x.date ? ' ' + x.date : ''), x.detail], won(x.total)))));
+    if (!d.length) add(box, el('p', 'note', '청구 내역이 없습니다.'));
+  },
+  rent(box, d) {
+    add(box, add(el('div', 'hero'), el('strong', '', '월 ' + won(d.monthly))), el('p', 'note', '렌탈 ' + d.live + '곳 · 1년 안에 끝나는 곳 ' + d.ending + '곳'));
+    add(box, ...d.rows.map(x => card(x.name, ['다음 청구 ' + x.next + ' · ' + x.round + '/' + x.total + '회차', x.end && x.end + ' 끝', x.note], won(x.fee))));
+  },
+  clients(box, d) {
+    add(box, el('p', 'note', (d.total != null ? d.total + '곳 찾음' + (d.total > 30 ? ' (30곳만 보임). ' : '. ') : '') + d.note));
+    d.rows.forEach(x => {
+      const c = card(x.name, [x.addr, x.boss, x.tel, x.item && '소모품: ' + x.item, x.note], x.misu && x.misu !== '0' ? '옛 미수 ' + x.misu : '');
+      add(box, add(c, add(el('div', 'acts'), x.tel && link('전화', 'tel:' + x.tel.replace(/[^\d+]/g, '')), x.addr && link('길 안내', 'https://map.naver.com/p/search/' + encodeURIComponent(x.addr)))));
+    });
+  },
+  board(box, d) {
+    add(box, add(el('div', 'hero'), el('strong', '', '전체 ' + d.pct + '%')), ...d.items.map(x => card(x.name, [x.area, x.stage, x.todo && '대표님: ' + x.todo], x.pct + '%')));
+  }
+};
+
+const VIEW = {
+  home: box => load(box, 'today', DRAW.today),
+  board: box => load(box, 'board', DRAW.board),
+  money(box) {
+    const list = MONEY.filter(m => me.can[m[0]]), body = el('div'), bar = el('div', 'acts');
+    if (!list.some(m => m[0] === sub)) sub = list[0][0];
+    list.forEach(([k, n]) => { const b = el('button', 'btn', n); b.setAttribute('aria-pressed', k === sub); b.onclick = () => { sub = k; render(); }; add(bar, b); });
+    add(box, bar, body);
+    load(body, sub === 'bill' ? 'bills' : sub, DRAW[sub === 'bill' ? 'bills' : sub]);
+  },
+  client(box) {
+    const f = el('form'), i = el('input'), out = el('div');
+    i.type = 'search'; i.placeholder = '상호, 전화, 동네'; i.setAttribute('aria-label', '거래처 찾기');
+    add(f, i, el('button', 'btn fill', '찾기'));
+    f.onsubmit = e => { e.preventDefault(); load(out, 'clients', DRAW.clients, i.value); };
+    add(box, f, out);
+  }
+};
+
+function go(k) { tab = k; render(); scrollTo(0, 0); }
+function render() {
+  const t = tabs(); if (!t.some(x => x[0] === tab)) tab = 'home';
+  const today = new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
+  const head = add(el('header'), el('h1', '', tab === 'home' ? today : t.find(x => x[0] === tab)[1]), el('p', '', me.name));
+  const main = el('main'), nav = el('nav');
+  t.forEach(([k, n]) => { const b = el('button', '', n); if (k === tab) b.setAttribute('aria-current', 'page'); b.onclick = () => go(k); add(nav, b); });
+  app.replaceChildren(head, main, nav);
+  VIEW[tab](main);
+}
+window.onload = start;   // 구글 로그인 스크립트를 기다림
+</script>
+<script src="https://accounts.google.com/gsi/client" async></script>
+</body>
+</html>
