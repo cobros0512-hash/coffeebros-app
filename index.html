@@ -301,6 +301,7 @@ function reportForm(cust) {
   field('tel', '담당자 연락처', 'input', 'tel').placeholder = '010-0000-0000';
   field('dev', '장비').placeholder = '예: 반자동 2그룹';
   field('sym', '증상', 'textarea'); field('work', '작업 내용', 'textarea');
+  add(f, el('p', '', '사진·동영상은 커피브로스 텔레그램방에 올려 주세요.'));
   const more = el('button', 'btn', '+ 부품'); more.type = 'button';
   more.onclick = () => {
     const r = el('div', 'part');
