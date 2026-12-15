@@ -8,6 +8,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="커피브로스">
 <title>커피브로스 ERP</title>
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://script.googleusercontent.com">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" rel="stylesheet">
@@ -58,7 +60,12 @@ nav button[aria-current=page]{color:var(--cherry);font-weight:700}
 const API = 'https://script.google.com/macros/s/AKfycbxhB2KOa89SdP2pHstZMGZoY9zxWGRH6fllsQL06oxfRBL_lsokOwWUvVhjG4aqaeD2/exec',
   CLIENT_ID = '39947230936-lhvpgfnmamdci4jdqah6cuoorjhi542h.apps.googleusercontent.com';
 
-let token = sessionStorage.getItem('t') || '', me = null, tab = 'home', sub = '';
+// 구글 증표는 1시간짜리. 앱을 닫았다 다시 열어도 그 안에는 다시 로그인하지 않는다
+let token = localStorage.getItem('t') || '', me = null, tab = 'home', sub = '', first = null;
+// 지난번 첫 화면을 저장해 두고 바로 보여 준다. 로그인한 사람 것만 꺼낸다
+const account = () => { try { return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub; } catch (e) { return ''; } };
+const saved = () => { try { const c = JSON.parse(localStorage.getItem('c')); return c && c.sub === account() && c.day === new Date().toDateString() ? c : null; } catch (e) { return null; } };
+const keep = (who, today) => localStorage.setItem('c', JSON.stringify({ sub: account(), day: new Date().toDateString(), me: who, today }));
 const app = document.getElementById('app');
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function add(p, ...c) { p.append(...c.filter(Boolean)); return p; }
@@ -80,21 +87,31 @@ const SAY = { denied: '이 계정에는 권한이 없습니다. 대표님께 초
 const say = e => SAY[e.message] || '불러오지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.';
 
 function login(msg) {
-  token = ''; me = null; sessionStorage.removeItem('t');
+  token = ''; me = null; localStorage.removeItem('t');
   const box = el('div', 'login'), img = el('img'), slot = el('div');
   img.src = 'icon.png'; img.alt = '커피브로스';
   add(box, img, el('h1', '', '커피브로스 ERP'), el('p', 'note', msg || '대표가 초대한 구글 계정만 들어올 수 있습니다.'), slot, installCard());
   app.replaceChildren(box);
   if (!API || !CLIENT_ID) return add(box, el('p', 'note', '아직 연결 전입니다.'));
   if (!window.google) return add(box, el('p', 'note', '구글 로그인을 불러오지 못했습니다. 화면을 새로 고쳐 주세요.'));
-  google.accounts.id.initialize({ client_id: CLIENT_ID, auto_select: !msg, callback: r => { token = r.credential; sessionStorage.setItem('t', token); start(); } });
+  google.accounts.id.initialize({ client_id: CLIENT_ID, auto_select: !msg, callback: r => { token = r.credential; localStorage.setItem('t', token); start(); } });
   google.accounts.id.renderButton(slot, { size: 'large', width: 280, locale: 'ko' });
 }
 
 async function start() {
   if (!token) return login();
-  app.replaceChildren(el('p', 'note', '불러오는 중입니다…'));
-  try { me = await api('me'); render(); } catch (e) { login(say(e)); }
+  const old = saved();
+  if (old) { me = old.me; render(); } else app.replaceChildren(el('p', 'note', '불러오는 중입니다…'));
+  try {
+    const d = await api('boot');
+    const same = old && JSON.stringify([old.me, old.today]) === JSON.stringify([d.me, d.today]);
+    me = d.me; keep(d.me, d.today);
+    if (!same) { first = d.today; render(); }
+  } catch (e) {
+    if (e.message === 'denied') localStorage.removeItem('c');
+    if (old && e.message !== 'auth' && e.message !== 'denied') return;   // 인터넷이 끊겨도 지난 화면은 남긴다
+    login(say(e));
+  }
 }
 
 const MONEY = [['misu', '미수'], ['bill', '청구'], ['rent', '렌탈']];
@@ -126,29 +143,76 @@ async function load(box, op, draw, arg) {
 
 const DRAW = {
   today(box, d) {
+    const team = d.team, all = [];              // all: '전체 보기'를 누르면 나오는 것
+    const ok = l => Array.isArray(l) ? l : [];
+    const mineCal = ok(d.cal).filter(x => (x.staff || []).includes(d.me));
+    const mineOpen = ok(d.open).filter(x => String(x.who).includes(d.me));
+    const count = (cal, open) => '오늘 ' + cal.filter(x => x.today).length + '건 · 내일 ' + cal.filter(x => !x.today).length + '건 · 접수 ' + open.length + '건';
+    const event = x => {
+      const c = card(x.title, [x.at, x.where]);
+      const acts = add(el('div', 'acts'), x.where && link('길 안내', 'https://map.naver.com/p/search/' + encodeURIComponent(x.where)));
+      if (canReport()) { const b = el('button', 'btn fill', '현장보고'); b.onclick = () => { form = reportForm(x.title); go('report'); }; add(acts, b); }
+      if (acts.children.length) add(c, acts);
+      return c;
+    };
+    const intake = x => card(x.name || '(상호 없음)', [x.at + ' 접수 · ' + (x.from || ''), x.visit ? '방문 ' + x.visit : '방문일 없음', x.state + (x.who ? ' · ' + x.who : '')]);
+    const sec = (to, title, list, none, draw) => {
+      if (!list) return;                       // 권한이 없으면 서버가 아예 안 보냄
+      to.push(el('h2', '', title));
+      if (list.err) return to.push(el('p', 'note', '이 칸을 불러오지 못했습니다.'));
+      to.push(...(list.length ? list.map(draw) : [el('p', 'note', none)]));
+    };
+    const mine = [];
+    if (d.me) {                                 // d.me 를 보내는 서버부터 '내 할 일'
+      add(box, add(el('div', 'card'), el('b', '', '내 할 일'), el('span', '', count(mineCal, mineOpen))));
+      sec(mine, '내 일정', d.cal && (d.cal.err ? d.cal : mineCal), '오늘·내일 맡은 일정이 없습니다.', event);
+      if (mineOpen.length) sec(mine, '내 접수', mineOpen, '', intake);
+      const free = ok(d.cal).filter(x => !x.rent && !(x.staff || []).length);
+      if (free.length) sec(mine, '담당 미정', free, '', event);
+    }
     if (d.misu && !d.misu.err) {
       const h = add(el('button', 'hero'), el('span', '', '미수금'), el('strong', '', won(d.misu.sum)), el('span', 'note', d.misu.count + '건' + (d.misu.check ? ' · 확인 필요 ' + d.misu.check + '건' : '') + ' · 눌러서 보기'));
       h.onclick = () => { sub = 'misu'; go('money'); }; add(box, h);
     }
-    const sec = (title, list, none, draw) => {
-      if (!list) return;                       // 권한이 없으면 서버가 아예 안 보냄
-      add(box, el('h2', '', title));
-      if (list.err) return add(box, el('p', 'note', '이 칸을 불러오지 못했습니다.'));
-      add(box, ...(list.length ? list.map(draw) : [el('p', 'note', none)]));
-    };
-    sec('대표님 할 일', d.todo, '없습니다.', x => card(x.todo, [x.area + ' · ' + x.name]));
-    sec('오늘·내일 일정', d.cal, '일정이 없습니다.', x => {
-      const c = card(x.title, [x.at, x.where]);
-      const acts = add(el('div', 'acts'), x.where && link('길 안내', 'https://map.naver.com/p/search/' + encodeURIComponent(x.where)));
-      if (canReport()) {
-        const b = el('button', 'btn fill', '현장보고'); b.onclick = () => { form = reportForm(x.title); go('report'); };
-        add(acts, b);
+    add(box, ...mine);
+    if (team) {                                 // 대표만: 한 번에 배정 + 직원별 요약
+      const field = ok(d.cal).filter(x => x.id && !x.rent), picks = [];
+      if (field.length) {
+        add(box, el('h2', '', '직원 배정'));
+        field.forEach(x => {
+          const s = el('select'), now = (x.staff || []).join(',');
+          [...new Set(['', ...team, now])].forEach(v => { const o = el('option', '', v || '담당 미정'); o.value = v; add(s, o); });
+          s.value = now; s.setAttribute('aria-label', x.title + ' 담당'); picks.push({ x, s, now });
+          add(box, add(card(x.title, [x.at]), s));
+        });
+        const save = el('button', 'btn fill', '한 번에 저장'), msg = el('p', 'note'); msg.setAttribute('role', 'status');
+        save.onclick = async () => {
+          const changed = picks.filter(p => p.s.value !== p.now).map(p => ({ id: p.x.id, who: p.s.value, title: p.x.title }));
+          if (!changed.length) return msg.textContent = '바꾼 것이 없습니다.';
+          save.disabled = true; msg.textContent = '저장하는 중입니다…';
+          try { await api('assign', JSON.stringify(changed)); localStorage.removeItem('c'); render(); }
+          catch (e) { if (e.message === 'auth') return login(say(e)); save.disabled = false; msg.textContent = '저장하지 못했습니다. 다시 눌러 주세요.'; }
+        };
+        add(box, add(el('div', 'acts'), save), msg);
       }
-      if (acts.children.length) add(c, acts);
-      return c;
-    });
-    sec('끝나지 않은 접수', d.open, '없습니다.', x => card(x.name || '(상호 없음)', [x.at + ' 접수 · ' + (x.from || ''), x.visit ? '방문 ' + x.visit : '방문일 없음', x.state + (x.who ? ' · ' + x.who : '')]));
-    add(box, installCard());
+      sec(all, '전체 일정', d.cal, '일정이 없습니다.', event);
+      sec(all, '끝나지 않은 접수', d.open, '없습니다.', intake);
+      const box2 = [];
+      team.filter(n => n !== d.me).forEach(n => {
+        const cal = ok(d.cal).filter(x => (x.staff || []).includes(n)), open = ok(d.open).filter(x => String(x.who).includes(n));
+        box2.push(card(n, [count(cal, open), ...cal.map(x => x.at + ' ' + x.title)]));
+      });
+      add(box, el('h2', '', '직원별'), ...box2);
+      const todo = []; sec(todo, '대표님 할 일', d.todo, '없습니다.', x => card(x.todo, [x.area + ' · ' + x.name])); add(box, ...todo);
+    } else {
+      sec(all, '전체 일정', d.cal, '일정이 없습니다.', event);
+      sec(all, '끝나지 않은 접수', d.open, '없습니다.', intake);
+    }
+    if (all.length) {
+      const b = el('button', 'btn', '전체 일정·접수 보기'), rest = el('div');
+      b.onclick = () => { rest.replaceChildren(...all); b.parentNode.remove(); };
+      add(box, add(el('div', 'acts'), b), rest);
+    }
   },
   misu(box, d) {
     add(box, add(el('div', 'hero'), el('strong', '', won(d.sum))), el('p', 'note', d.rows.length + '줄 · 금액이 빈 줄 ' + d.blank + '줄. ' + d.note));
@@ -180,7 +244,11 @@ const DRAW = {
 };
 
 const VIEW = {
-  home: box => load(box, 'today', DRAW.today),
+  home(box) {
+    const d = first || (saved() || {}).today; first = null;
+    if (d) return DRAW.today(box, d);
+    load(box, 'today', (b, t) => { keep(me, t); DRAW.today(b, t); });
+  },
   report(box) {
     const list = el('div');
     add(box, form || (form = reportForm('')), el('h2', '', '최근 보고'), list);
@@ -291,7 +359,7 @@ function render() {
   app.replaceChildren(head, main, nav);
   VIEW[tab](main);
 }
-window.onload = start;   // 구글 로그인 스크립트를 기다림
+if (token) start(); else window.onload = start;   // 로그인 화면을 그릴 때만 구글 스크립트를 기다림
 </script>
 <script src="https://accounts.google.com/gsi/client" async></script>
 </body>
