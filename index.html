@@ -38,6 +38,7 @@ label{display:block;font-size:16px;color:var(--muted)}label>input,label>select,l
 select,textarea,.part input{font:inherit;width:100%;min-height:52px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);padding:0 14px}textarea{min-height:96px;padding:12px 14px}
 .report{flex-direction:column;gap:12px}.report .btn{flex:none;min-height:52px}
 .chk{display:flex;gap:10px;align-items:center;min-height:44px}.chk input{width:24px;height:24px;min-height:0;margin:0}
+.found{display:flex;flex-direction:column;gap:6px}.found:empty{display:none}.found button{text-align:left;min-height:48px;padding:8px 14px;border:0;border-radius:12px;background:var(--tint)}
 .part{display:grid;grid-template-columns:2fr 1fr 1.4fr;gap:6px;margin-bottom:6px}.part input{padding:0 8px;min-width:0}
 input{width:100%;min-height:52px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);padding:0 14px}
 form{display:flex;gap:8px;margin-top:14px}form .btn{flex:none}
@@ -209,7 +210,27 @@ function reportForm(cust) {
     const i = el(tag || 'input'); if (type) i.type = type; input[key] = i;
     add(f, add(el('label', '', name), i)); return i;
   };
-  field('cust', '고객사').value = cust;
+  field('cust', '현장명 (고객사)').value = cust;
+  const found = el('div', 'found'); add(f, found);
+  let wait, asked = '';
+  input.cust.autocomplete = 'off';
+  input.cust.oninput = () => {
+    clearTimeout(wait); found.replaceChildren();
+    const q = asked = input.cust.value.trim();
+    if (q.replace(/\s/g, '').length < 2) return;
+    wait = setTimeout(async () => {
+      let list; try { list = await api('sites', q); } catch (e) { return; }
+      if (q !== asked) return;                       // 그사이 더 쳤으면 버림
+      if (!list.length) return add(found, el('p', 'note', '처음 가는 현장이면 아래에 담당자 연락처를 남겨 주세요.'));
+      add(found, ...list.map(x => {
+        const b = el('button', '', x.name + (x.tel ? ' · ' + x.tel : '')); b.type = 'button';
+        b.onclick = () => { input.cust.value = x.name; input.person.value = x.who; input.tel.value = x.tel; asked = ''; found.replaceChildren(); };
+        return b;
+      }));
+    }, 400);
+  };
+  field('person', '현장 담당자');
+  field('tel', '담당자 연락처', 'input', 'tel').placeholder = '010-0000-0000';
   field('dev', '장비').placeholder = '예: 반자동 2그룹';
   field('sym', '증상', 'textarea'); field('work', '작업 내용', 'textarea');
   const more = el('button', 'btn', '+ 부품'); more.type = 'button';
