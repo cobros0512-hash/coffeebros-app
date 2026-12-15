@@ -47,7 +47,8 @@ nav button[aria-current=page]{color:var(--cherry);background:var(--tint);font-we
 <div class="app" id="app"></div>
 <script>
 // 배포 때 채움: ERP 앱 배포 주소, 구글 로그인 키(클라이언트 ID). 둘 다 비밀 값이 아님.
-const API = '', CLIENT_ID = '';
+const API = 'https://script.google.com/macros/s/AKfycbxhB2KOa89SdP2pHstZMGZoY9zxWGRH6fllsQL06oxfRBL_lsokOwWUvVhjG4aqaeD2/exec',
+  CLIENT_ID = '39947230936-lhvpgfnmamdci4jdqah6cuoorjhi542h.apps.googleusercontent.com';
 
 let token = sessionStorage.getItem('t') || '', me = null, tab = 'home', sub = '';
 const app = document.getElementById('app');
