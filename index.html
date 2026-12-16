@@ -380,10 +380,12 @@ function reportForm(cust) {
   check('siemens', '지멘스 렌탈 건');
   const save = el('button', 'btn fill', '보고 저장'); add(f, save, msg);
   // 임시 저장(12/16 회의): 전화가 오거나 앱이 꺼져도 쓰던 글이 휴대폰에 남는다. 저장에 성공하면 지운다
-  const keepDraft = () => { const d = {}; for (const k in input) d[k] = input[k].type === 'checkbox' ? input[k].checked : input[k].value; d.parts = [...parts.children].map(p => [...p.children].map(i => i.value)); localStorage.setItem('draft', JSON.stringify(d)); };
-  f.addEventListener('input', keepDraft);
   let old = null; try { old = JSON.parse(localStorage.getItem('draft')); } catch (e) {}
-  if (old && (!cust || old.cust === cust)) {
+  if (old && cust && old.cust !== cust) old = null;   // 다른 현장 보고를 열면 쓰던 글은 안 불러옴
+  const rid = old && old.rid || Date.now().toString(36) + Math.random().toString(36).slice(2, 8);   // 보고 번호(중복 저장 막기)
+  const keepDraft = () => { const d = { rid }; for (const k in input) d[k] = input[k].type === 'checkbox' ? input[k].checked : input[k].value; d.parts = [...parts.children].map(p => [...p.children].map(i => i.value)); localStorage.setItem('draft', JSON.stringify(d)); };
+  f.addEventListener('input', keepDraft);
+  if (old) {
     for (const k in input) if (k in old) input[k][input[k].type === 'checkbox' ? 'checked' : 'value'] = old[k];
     (old.parts || []).forEach(part);
     const wipe = el('button', 'btn', '비우고 새로 쓰기'); wipe.type = 'button';
@@ -396,11 +398,13 @@ function reportForm(cust) {
     const r = {};
     for (const k in input) r[k] = input[k].type === 'checkbox' ? input[k].checked : input[k].value;
     r.parts = [...parts.children].map(p => ({ n: p.children[0].value, q: p.children[1].value, p: p.children[2].value }));
+    r.rid = rid; keepDraft();   // 응답이 끊겨 다시 눌러도 같은 번호 → 서버가 한 번만 저장
     save.disabled = true; msg.textContent = '저장하는 중입니다…';
     try { await api('report', JSON.stringify(r)); localStorage.removeItem('draft'); form = null; render(); scrollTo(0, 0); }
     catch (err) {
       save.disabled = false;
       if (err.message === 'auth') return login(say(err));
+      if (err.message === 'big') { msg.textContent = '금액이나 수량이 너무 큽니다. 0이 더 붙지 않았는지 확인해 주세요. (단가·공임 1천만, 수량 100, 합계 5천만까지)'; return; }
       msg.textContent = '저장하지 못했습니다. 적은 내용은 그대로 있으니 다시 눌러 주세요.';
     }
   };
