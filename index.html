@@ -48,6 +48,10 @@ nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-w
 nav button{flex:1;border:0;background:none;color:#8b8486;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12.5px;font-weight:500;letter-spacing:-.01em}
 nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 nav button[aria-current=page]{color:var(--cherry);font-weight:700}
+.picks{display:flex;flex-wrap:wrap;gap:0 18px;margin-top:8px}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 4px}.nums div{background:var(--card);border-radius:14px;padding:14px 8px;text-align:center;box-shadow:0 1px 2px rgba(28,26,27,.06)}
+.nums strong{display:block;font-size:28px;line-height:1.2;font-variant-numeric:tabular-nums}.nums span{font-size:14px;color:var(--muted)}
+.card.bad{box-shadow:inset 0 0 0 2px var(--cherry)}.card .warn{color:var(--cherry);font-weight:700}
 .login{min-height:90vh;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:18px;padding:24px;text-align:center}
 .login img{width:200px;height:200px;border-radius:50%}
 .login h1{font:700 26px 'Pretendard Variable',sans-serif}
@@ -121,9 +125,11 @@ const ICON = {
   report: 'M6 4h9l3 3v13H6zM9 11h6M9 15h4',
   client: 'M4 20V9l8-5 8 5v11M9 20v-6h6v6',
   money: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
-  board: 'M5 20v-7M12 20V5M19 20v-10'
+  board: 'M5 20v-7M12 20V5M19 20v-10',
+  order: 'M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9'
 };
 const canReport = () => me.report && me.can.intake === 2;   // me.report 는 저장을 할 줄 아는 서버만 보낸다
+let wsub = 'staff', wdata = null;   // 관제판: 보던 칸, 2분 동안은 받은 자료를 다시 쓴다
 let form = null;   // 쓰던 현장보고는 다른 화면에 다녀와도 남는다
 function tabs() {
   const t = [['home', '오늘']];
@@ -131,6 +137,7 @@ function tabs() {
   if (me.can.client) t.push(['client', '거래처']);
   if (MONEY.some(m => me.can[m[0]])) t.push(['money', '정산']);
   if (me.owner) t.push(['board', '경영']);
+  else if (me.order) t.push(['order', '발주']);   // 대표는 경영 안에서 본다
   return t;
 }
 
@@ -180,14 +187,15 @@ const DRAW = {
       if (field.length) {
         add(box, el('h2', '', '직원 배정'));
         field.forEach(x => {
-          const s = el('select'), now = (x.staff || []).join(',');
-          [...new Set(['', ...team, now])].forEach(v => { const o = el('option', '', v || '담당 미정'); o.value = v; add(s, o); });
-          s.value = now; s.setAttribute('aria-label', x.title + ' 담당'); picks.push({ x, s, now });
+          // 팀으로 다니므로 여러 명을 고를 수 있다. 아무도 안 고르면 담당 미정
+          const s = el('div', 'picks'), boxes = team.map(n => { const i = el('input'); i.type = 'checkbox'; i.checked = (x.staff || []).includes(n); add(s, add(el('label', 'chk'), i, el('span', '', n))); return [n, i]; });
+          const val = () => boxes.filter(b => b[1].checked).map(b => b[0]).join(',');
+          s.setAttribute('role', 'group'); s.setAttribute('aria-label', x.title + ' 담당'); picks.push({ x, val, now: val() });
           add(box, add(card(x.title, [x.at]), s));
         });
         const save = el('button', 'btn fill', '한 번에 저장'), msg = el('p', 'note'); msg.setAttribute('role', 'status');
         save.onclick = async () => {
-          const changed = picks.filter(p => p.s.value !== p.now).map(p => ({ id: p.x.id, who: p.s.value, title: p.x.title }));
+          const changed = picks.filter(p => p.val() !== p.now).map(p => ({ id: p.x.id, who: p.val(), title: p.x.title }));
           if (!changed.length) return msg.textContent = '바꾼 것이 없습니다.';
           save.disabled = true; msg.textContent = '저장하는 중입니다…';
           try { await api('assign', JSON.stringify(changed)); localStorage.removeItem('c'); render(); }
@@ -238,6 +246,52 @@ const DRAW = {
       add(box, add(c, add(el('div', 'acts'), x.tel && link('전화', 'tel:' + x.tel.replace(/[^\d+]/g, '')), x.addr && link('길 안내', 'https://map.naver.com/p/search/' + encodeURIComponent(x.addr)))));
     });
   },
+  watch(box, d) {
+    const ago = t => { const m = (Date.now() - t) / 60000; return m < 60 ? Math.max(1, m | 0) + '분 전' : m < 1440 ? (m / 60 | 0) + '시간 전' : (m / 1440 | 0) + '일 전'; };
+    const ai = d.ai || { err: 1 }, staff = d.staff || { err: 1 };
+    if (!ai.err) {
+      const n = el('div', 'nums');
+      [['진행', ai.count.go], ['대표 확인', ai.count.need], ['멈춤', ai.count.stop]].forEach(([k, v]) => add(n, add(el('div'), el('strong', '', v), el('span', '', k))));
+      add(box, n);
+    }
+    if (wsub === 'staff') {
+      if (staff.err) return add(box, el('p', 'note', '직원 칸을 불러오지 못했습니다.'));
+      const miss = staff.filter(x => x.miss).map(x => x.n);
+      add(box, el('p', 'note', miss.length ? '보고가 아직 없는 직원: ' + miss.join(', ') : '끝난 일정이 있는 직원은 모두 보고했습니다.'));
+      staff.forEach(x => {
+        const c = card(x.n, [x.txt, '오늘 일정 ' + x.cnt + '건 · 현장보고 ' + x.rep.length + '건', ...x.rep.map(r => r.at + ' ' + r.cust + ' · ' + r.work)], x.state);
+        if (x.miss) { c.classList.add('bad'); add(c, el('span', 'warn', '끝난 일정이 있는데 오늘 보고가 없습니다')); }
+        add(box, c);
+      });
+      return add(box, el('p', 'note', '달력 시간과 직원이 앱에 올린 현장보고만 봅니다. 위치 추적은 하지 않습니다.'));
+    }
+    if (ai.err) return add(box, el('p', 'note', 'AI 칸을 불러오지 못했습니다.'));
+    const LAB = { go: '일하는 중', idle: '조용함', bad: '멈춘 듯' };
+    ai.cards.forEach(x => {
+      const c = card(x.n, [x.role, x.last ? ago(x.last.t) + ' · ' + (x.last.w + ' ' + x.last.k).trim() : '기록 없음'], LAB[x.s]);
+      if (x.s === 'bad') { c.classList.add('bad'); add(c, el('span', 'warn', '진행 중인 일이 있는데 2일 넘게 기록이 없습니다')); }
+      add(box, c);
+    });
+    add(box, el('h2', '', '대표님 확인 · 멈춘 일'), ...(ai.need.length ? ai.need.map(x => card(x.name, [x.st], x.id)) : [el('p', 'note', '없습니다.')]));
+    add(box, el('h2', '', '방금 일어난 일'), ...(ai.feed.length ? ai.feed.map(x => card(x.who, [ago(x.t) + ' · ' + (x.w + ' ' + x.k).trim(), x.msg])) : [el('p', 'note', '기록이 없습니다.')]));
+    add(box, el('p', 'note', '공용 작업현황판과 기록 파일을 읽습니다. 일하는 중 = 6시간 안에 기록.'));
+  },
+  order(box, d) {
+    const short = d.rows.filter(x => x.need), nos = x => x.parts.map(p => p.from + ' ' + p.no);
+    add(box, el('p', 'note', '부족 ' + d.short + '종' + (d.sum != null ? ' · 채우는 데 약 ' + won(d.sum) + '(매입단가 기준)' : '') + '. 재고 대장과 최근 30일 출고를 봅니다. 주문은 직접 넣습니다.'));
+    if (short.length) {
+      const b = el('button', 'btn', '부족 목록 복사'), m = el('p', 'note'); m.setAttribute('role', 'status');
+      b.onclick = async () => {
+        try { await navigator.clipboard.writeText(short.map(x => x.name + ' ' + x.need + '개' + (x.parts.length ? ' (' + nos(x).join(', ') + ')' : '')).join('\n')); m.textContent = '복사했습니다. 가격은 들어 있지 않습니다.'; }
+        catch (e) { m.textContent = '복사하지 못했습니다.'; }
+      };
+      add(box, add(el('div', 'acts'), b), m);
+    }
+    d.rows.forEach(x => add(box, card(x.name, [x.code + ' · ' + x.group, '재고 ' + x.have + ' / 적정 ' + x.want + ' · 30일 사용 ' + x.used,
+      x.parts.length ? x.parts.map(p => p.from + ' ' + p.no + (p.price ? ' ' + won(p.price) : '')).join(' · ') : '단가표에 같은 품번 없음',
+      x.cost ? '매입 ' + won(x.cost) + (x.need ? ' · 부족분 ' + won(x.need * x.cost) : '') : '', x.lead ? '입고까지 약 ' + x.lead + '일' : ''], x.need ? '부족 ' + x.need : '')));
+    if (!d.rows.length) add(box, el('p', 'note', '부족하거나 최근에 쓴 품목이 없습니다.'));
+  },
   board(box, d) {
     add(box, add(el('div', 'hero'), el('strong', '', '전체 ' + d.pct + '%')), ...d.items.map(x => card(x.name, [x.area, x.stage, x.todo && '대표님: ' + x.todo], x.pct + '%')));
   }
@@ -254,7 +308,15 @@ const VIEW = {
     add(box, form || (form = reportForm('')), el('h2', '', '최근 보고'), list);
     load(list, 'reports', (b, d) => add(b, ...(d.length ? d.map(x => card(x.cust, [x.at + ' · ' + x.who, x.work, x.total !== '' && '합계 ' + won(x.total)], x.state)) : [el('p', 'note', '아직 없습니다.')])));
   },
-  board: box => load(box, 'board', DRAW.board),
+  board(box) {                                // 경영: 관제판(직원·AI) + 진척
+    const bar = el('div', 'acts'), body = el('div');
+    [['staff', '직원'], ['ai', 'AI'], ['plan', '진척'], ...(me.order ? [['order', '발주']] : [])].forEach(([k, n]) => { const b = el('button', 'btn', n); b.setAttribute('aria-pressed', k === wsub); b.onclick = () => { wsub = k; render(); }; add(bar, b); });
+    add(box, bar, body);
+    if (wsub === 'plan') return load(body, 'board', DRAW.board);
+    if (wsub === 'order') return load(body, 'order', DRAW.order);
+    if (wdata && Date.now() - wdata.at < 120000) return DRAW.watch(body, wdata);
+    load(body, 'watch', (b, d) => { d.at = Date.now(); wdata = d; DRAW.watch(b, d); });
+  },
   money(box) {
     const list = MONEY.filter(m => me.can[m[0]]), body = el('div'), bar = el('div', 'acts');
     if (!list.some(m => m[0] === sub)) sub = list[0][0];
@@ -262,6 +324,7 @@ const VIEW = {
     add(box, bar, body);
     load(body, sub === 'bill' ? 'bills' : sub, DRAW[sub === 'bill' ? 'bills' : sub]);
   },
+  order: box => load(box, 'order', DRAW.order),
   client(box) {
     const f = el('form'), i = el('input'), out = el('div');
     i.type = 'search'; i.placeholder = '상호, 전화, 동네'; i.setAttribute('aria-label', '거래처 찾기');
@@ -292,7 +355,7 @@ function reportForm(cust) {
       if (!list.length) return add(found, el('p', 'note', '처음 가는 현장이면 아래에 담당자 연락처를 남겨 주세요.'));
       add(found, ...list.map(x => {
         const b = el('button', '', x.name + (x.tel ? ' · ' + x.tel : '')); b.type = 'button';
-        b.onclick = () => { input.cust.value = x.name; input.person.value = x.who; input.tel.value = x.tel; asked = ''; found.replaceChildren(); };
+        b.onclick = () => { input.cust.value = x.name; input.person.value = x.who; input.tel.value = x.tel; asked = ''; found.replaceChildren(); f.dispatchEvent(new Event('input')); };
         return b;
       }));
     }, 400);
@@ -302,11 +365,12 @@ function reportForm(cust) {
   field('dev', '장비').placeholder = '예: 반자동 2그룹';
   field('sym', '증상', 'textarea'); field('work', '작업 내용', 'textarea');
   const more = el('button', 'btn', '+ 부품'); more.type = 'button';
-  more.onclick = () => {
+  const part = vals => {
     const r = el('div', 'part');
-    [['부품 이름', 'text'], ['수량', 'number'], ['단가', 'number']].forEach(([n, type]) => { const i = el('input'); i.type = type; i.placeholder = n; i.setAttribute('aria-label', n); add(r, i); });
-    add(parts, r); r.firstChild.focus();
+    [['부품 이름', 'text'], ['수량', 'number'], ['단가', 'number']].forEach(([n, type], k) => { const i = el('input'); i.type = type; i.placeholder = n; i.setAttribute('aria-label', n); i.value = (vals || [])[k] || ''; add(r, i); });
+    add(parts, r); return r;
   };
+  more.onclick = () => part().firstChild.focus();
   add(f, parts, more);
   field('labor', '공임·출장비 (부가세 전, 원)', 'input', 'number').min = 0;
   const check = (key, name) => { const i = el('input'); i.type = 'checkbox'; input[key] = i; add(f, add(el('label', 'chk'), i, el('span', '', name))); };
@@ -315,6 +379,17 @@ function reportForm(cust) {
   [['계산서', '계산서 (계좌 입금)'], ['카드', '카드'], ['현금', '현금 받음'], ['모름', '모름']].forEach(([v, n]) => { const o = el('option', '', n); o.value = v; add(pay, o); });
   check('siemens', '지멘스 렌탈 건');
   const save = el('button', 'btn fill', '보고 저장'); add(f, save, msg);
+  // 임시 저장(12/16 회의): 전화가 오거나 앱이 꺼져도 쓰던 글이 휴대폰에 남는다. 저장에 성공하면 지운다
+  const keepDraft = () => { const d = {}; for (const k in input) d[k] = input[k].type === 'checkbox' ? input[k].checked : input[k].value; d.parts = [...parts.children].map(p => [...p.children].map(i => i.value)); localStorage.setItem('draft', JSON.stringify(d)); };
+  f.addEventListener('input', keepDraft);
+  let old = null; try { old = JSON.parse(localStorage.getItem('draft')); } catch (e) {}
+  if (old && (!cust || old.cust === cust)) {
+    for (const k in input) if (k in old) input[k][input[k].type === 'checkbox' ? 'checked' : 'value'] = old[k];
+    (old.parts || []).forEach(part);
+    const wipe = el('button', 'btn', '비우고 새로 쓰기'); wipe.type = 'button';
+    wipe.onclick = () => { localStorage.removeItem('draft'); form = null; render(); };
+    msg.textContent = '쓰던 내용을 불러왔습니다.'; add(f, wipe);
+  }
   f.onsubmit = async e => {
     e.preventDefault();
     if (!input.cust.value.trim() || !input.work.value.trim()) { msg.textContent = '고객사와 작업 내용을 적어 주세요.'; return; }
@@ -322,7 +397,7 @@ function reportForm(cust) {
     for (const k in input) r[k] = input[k].type === 'checkbox' ? input[k].checked : input[k].value;
     r.parts = [...parts.children].map(p => ({ n: p.children[0].value, q: p.children[1].value, p: p.children[2].value }));
     save.disabled = true; msg.textContent = '저장하는 중입니다…';
-    try { await api('report', JSON.stringify(r)); form = null; render(); scrollTo(0, 0); }
+    try { await api('report', JSON.stringify(r)); localStorage.removeItem('draft'); form = null; render(); scrollTo(0, 0); }
     catch (err) {
       save.disabled = false;
       if (err.message === 'auth') return login(say(err));
