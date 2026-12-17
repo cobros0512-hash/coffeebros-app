@@ -139,7 +139,7 @@ function tabs() {
   if (canReport()) t.push(['report', '현장보고']);
   if (me.can.client) t.push(['client', '거래처']);
   if (MONEY.some(m => me.can[m[0]])) t.push(['money', '정산']);
-  if (me.owner) t.push(['quote', '견적']);
+  if (me.owner || me.can.intake) t.push(['quote', '견적']);
   if (me.owner) t.push(['board', '경영']);
   else if (me.order) t.push(['order', '발주']);   // 대표는 경영 안에서 본다
   return t;
@@ -435,14 +435,25 @@ function prender() {
   app.replaceChildren(head, main, nav);
   PVIEW[ptab](main);
 }
-function pdfButtons(box, no, b64) {
-  const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), name = '견적서_' + no + '.pdf';
+/** 견적서 보내기 단추. r: 서버가 준 {no, pdf, link, tel, to, name}. 보내는 것은 직원 휴대폰에서 직원이 누른다. */
+function pdfButtons(box, r) {
+  const bytes = Uint8Array.from(atob(r.pdf), c => c.charCodeAt(0)), name = '견적서_' + r.no + '.pdf';
   const file = new File([bytes], name, { type: 'application/pdf' }), url = URL.createObjectURL(file);
-  const acts = el('div', 'acts'), share = el('button', 'btn fill', '카톡으로 보내기'), dl = el('a', 'btn', 'PDF 받기');
-  dl.href = url; dl.download = name;
-  share.onclick = async () => { try { await navigator.share({ files: [file], title: name }); } catch (e) { if (e.name !== 'AbortError') location.href = url; } };
-  if (navigator.canShare && navigator.canShare({ files: [file] })) add(acts, share);
-  add(box, add(acts, dl));
+  const msg = '안녕하세요, ' + r.name + '입니다. ' + r.to + ' 견적서 보내드립니다.' + (r.link ? '\n' + r.link : '') + '\n확인 후 편하게 연락 주세요.';
+  const acts = el('div', 'report'); acts.style.cssText = 'display:flex;margin-top:12px';
+  if (r.link) { const sms = el('a', 'btn fill', r.tel ? '문자 보내기 (' + r.tel.replace(/(\d{3})(\d{3,4})(\d{4})/, '$1-$2-$3') + ')' : '문자 보내기 (번호 고르기)'); sms.href = 'sms:' + (r.tel || '') + '?&body=' + encodeURIComponent(msg); add(acts, sms); }
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    const kk = el('button', 'btn', '카톡 보내기 (PDF)'); kk.type = 'button';
+    kk.onclick = async () => { try { await navigator.share({ files: [file], title: name }); } catch (e) { if (e.name !== 'AbortError') location.href = url; } };
+    add(acts, kk);
+  }
+  if (r.tel) {   // 신규면 연락처에 저장 → 카톡 '친구 자동 추가'가 켜져 있으면 카톡 친구로 뜬다
+    const vc = el('a', 'btn', '연락처 저장 (카톡 친구 추가용)');
+    vc.href = URL.createObjectURL(new Blob(['BEGIN:VCARD\r\nVERSION:3.0\r\nFN:' + r.to + '\r\nTEL;TYPE=CELL:' + r.tel + '\r\nEND:VCARD\r\n'], { type: 'text/vcard' }));
+    vc.download = r.to.replace(/[\\/:*?"<>|]/g, '') + '.vcf'; add(acts, vc);
+  }
+  const dl = el('a', 'btn', 'PDF 받기'); dl.href = url; dl.download = name; add(acts, dl);
+  add(box, acts);
 }
 const PVIEW = {
   write(box) {
@@ -461,14 +472,14 @@ const PVIEW = {
         if (q.cust) add(out, card('거래처 찾음: ' + q.cust.name, [q.cust.biz && '사업자번호 ' + q.cust.biz, q.cust.addr, q.cust.boss && '대표 ' + q.cust.boss]));
         if (r.warn && r.warn.length) { const wc = card('확인해 주세요 ' + r.warn.length + '건', r.warn); wc.classList.add('bad'); add(out, wc); }
         q.rows.forEach(x => {
-          const m = x.cost == null ? '도매가 단가표에 없음' : x.cost === 0 ? '부품 원가 없음 (인건비·이동비)' : '도매 ' + won(x.cost * x.qty) + ' · 마진 ' + won(x.amt - x.cost * x.qty) + ' (' + Math.round((x.amt - x.cost * x.qty) / x.amt * 100) + '%)';
+          const m = x.cost === undefined ? '' : x.cost == null ? '도매가 단가표에 없음' : x.cost === 0 ? '부품 원가 없음 (인건비·이동비)' : '도매 ' + won(x.cost * x.qty) + ' · 마진 ' + won(x.amt - x.cost * x.qty) + ' (' + Math.round((x.amt - x.cost * x.qty) / x.amt * 100) + '%)';
           add(out, card(x.item, [x.qty + '개 × ' + won(x.price), m], won(x.amt)));
         });
-        add(out, el('p', 'note', '도매·마진은 이 화면에만 보이고 견적서에는 나가지 않습니다.'));
+        if (!(pd && pd.staff)) add(out, el('p', 'note', '도매·마진은 이 화면에만 보이고 견적서에는 나가지 않습니다.'));
         const go = el('button', 'btn fill', '이대로 견적서 만들기'), m2 = el('p', 'note'); m2.setAttribute('role', 'status');
         go.onclick = async () => {
           go.disabled = true; m2.textContent = '견적서를 만드는 중입니다…';
-          try { const s = await api(pre + 'save', t.value); m2.textContent = s.no + ' 저장했습니다.'; go.remove(); pdfButtons(out, s.no, s.pdf); ptext = ''; }
+          try { const s = await api(pre + 'save', t.value); m2.textContent = s.no + ' 저장했습니다.'; go.remove(); pdfButtons(out, s); ptext = ''; }
           catch (e2) { go.disabled = false; m2.textContent = say(e2); }
         };
         add(out, add(el('div', 'acts'), go), m2);
@@ -481,14 +492,14 @@ const PVIEW = {
       if (!d.length) return add(b, el('p', 'note', '아직 만든 견적이 없습니다.'));
       d.forEach(x => {
         const c = card(x.to, [x.no + ' · ' + x.at, x.state], won(x.total)), btn = el('button', 'btn', '견적서 다시 받기'), slot = el('div');
-        btn.onclick = async () => { btn.disabled = true; try { const r = await api(pre + 'pdf', x.no); btn.remove(); pdfButtons(slot, r.no, r.pdf); } catch (e) { btn.disabled = false; } };
+        btn.onclick = async () => { btn.disabled = true; try { const r = await api(pre + 'pdf', x.no); btn.remove(); pdfButtons(slot, r); } catch (e) { btn.disabled = false; } };
         add(b, add(c, add(el('div', 'acts'), btn), slot));
       });
     });
   },
   price(box) {
     add(box, el('p', 'note', pre === 'q.' ? '품목·가격·줄임말은 시트 "커피브로스_견적"의 단가표 탭에서 고칩니다.' : '고칠 품목·가격은 커피브로스에 말씀해 주세요. 도매가는 사장님만 봅니다.'));
-    pd.prices.forEach(x => add(box, card(x.n, [x.cost == null ? '도매가 없음' : '도매 ' + won(x.cost), x.memo], x.price ? '판매 ' + won(x.price) : '판매가 없음')));
+    pd.prices.forEach(x => add(box, card(x.n, [x.cost === undefined ? '' : x.cost == null ? '도매가 없음' : '도매 ' + won(x.cost), x.memo], x.price ? '판매 ' + won(x.price) : '판매가 없음')));
   },
   info(box) {
     const c = pd.info, f = el('form', 'report'), msg = el('p', 'note'), inp = {};
@@ -501,6 +512,7 @@ const PVIEW = {
       try { pd.info = await api(pre + 'info', JSON.stringify({ 이메일: inp['이메일'].value, 입금계좌: inp['입금계좌'].value })); msg.textContent = '저장했습니다.'; }
       catch (e2) { msg.textContent = say(e2); }
     };
+    if (pd.staff) return;   // 직원은 보기만
     add(box, el('h2', '', '직접 넣는 칸'), f);
   }
 };
