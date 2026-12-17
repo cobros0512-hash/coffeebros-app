@@ -418,10 +418,11 @@ function reportForm(cust) {
     try {
       const r = await api('rcheck', t.value); msg.textContent = '';
       if (r.text) { t.value = r.text; keep(); }   // 단가표로 채운 금액까지 입력칸에 다시 써 줌 → 숫자만 고쳐 다시 누르면 됨
-      const total = r.parts.reduce((a, x) => a + x.q * x.p, 0) + (Number(r.labor) || 0);
+      const total = r.sup != null ? r.sup : r.parts.reduce((a, x) => a + x.q * x.p, 0) + (Number(r.labor) || 0);
       add(out, card(r.cust || '(현장 없음)', [(r.person || '') + (r.tel ? ' ' + r.tel : ''), r.dev && '장비 ' + r.dev, r.sym && '증상 ' + r.sym, r.work && '작업 ' + r.work,
-        ...r.parts.map(x => x.n + ' ' + x.q + '개 × ' + won(x.p)), r.labor !== '' && '공임·출장 ' + won(r.labor),
         '결제 ' + r.pay + (r.siemens ? ' · 지멘스' : '') + (r.unknown ? ' · 금액 모름' : '')], r.unknown ? '' : won(total)));
+      if (!r.unknown && r.rows.length) add(out, el('p', 'note', '공급가액 ' + won(r.sup) + ' + 부가세 ' + won(r.vat) + ' (부가세 별도 금액으로 저장)'));
+      if (r.info) add(out, card('거래처 찾음: ' + r.info.name, [r.info.biz && '사업자번호 ' + r.info.biz, r.info.addr, r.info.boss && '대표 ' + r.info.boss]));
       if (r.warn.length) { const w = card('확인해 주세요 ' + r.warn.length + '건', r.warn); w.classList.add('bad'); add(out, w); }
       const go = el('button', 'btn fill', '이대로 저장'), m2 = el('p', 'note'); go.type = 'button'; m2.setAttribute('role', 'status');
       go.onclick = async () => {
@@ -433,6 +434,7 @@ function reportForm(cust) {
           m2.textContent = err.message === 'big' ? '금액이나 수량이 너무 큽니다. 0이 더 붙지 않았는지 확인해 주세요.' : '저장하지 못했습니다. 적은 내용은 그대로 있으니 다시 눌러 주세요.';
         }
       };
+      if (!r.unknown && !r.siemens) rowsView(out, r.rows, r.rows.length > 0 && r.rows.every(x => !('cost' in x)), t, f, () => keep());
       add(out, add(el('div', 'acts'), go), m2);
     } catch (err) { if (err.message === 'auth') return login(say(err)); msg.textContent = say(err); }
   };
@@ -471,6 +473,23 @@ function pdfButtons(box, r) {
   const dl = el('a', 'btn', 'PDF 받기'); dl.href = url; dl.download = name; add(acts, dl);
   add(box, acts);
 }
+/** 견적·현장보고 공용(12/17): 줄별 카드(도매·마진은 대표만), 마진 합계, 출장비 넣기/빼기. staff=도매가 안 내려온 직원. setText: 글을 고친 뒤 다시 계산. */
+function rowsView(out, rows, staff, t, f, setText) {
+  rows.forEach(x => {
+    const m = x.amt < 0 ? '할인' : x.cost === undefined ? '' : x.cost == null ? '도매가 단가표에 없음' : x.cost === 0 ? '부품 원가 없음 (인건비·이동비)' : '도매 ' + won(x.cost * x.qty) + ' · 마진 ' + won(x.amt - x.cost * x.qty) + ' (' + Math.round((x.amt - x.cost * x.qty) / x.amt * 100) + '%)';
+    add(out, card(x.item, [x.qty + '개 × ' + won(x.price), m], won(x.amt)));
+  });
+  if (!staff) {   // 대표만: 도매가 있는 줄의 마진 합계, 할인은 마진에서 뺌
+    const cr = rows.filter(x => x.cost > 0), disc = rows.reduce((a, x) => a + (x.amt < 0 ? -x.amt : 0), 0);
+    if (!cr.length) add(out, el('p', 'note', '도매가를 단가표에 넣으면 마진이 보입니다'));
+    else { const rev = cr.reduce((a, x) => a + x.amt, 0), mg = rev - cr.reduce((a, x) => a + x.cost * x.qty, 0) - disc; add(out, el('p', 'note', '마진 합계 ' + won(mg) + ' (' + Math.round(mg / (rev - disc) * 100) + '%)')); }
+  }
+  // 출장비 물어보기: 있으면 빼기, 없으면 넣기 (글을 고쳐 다시 계산). 증상·작업 같은 이름표 줄은 건드리지 않음
+  const has = rows.some(x => /출장/.test(x.item)), c2 = card('출장비를 청구할까요?', [has ? '출장비 줄이 들어 있습니다' : '출장비 줄이 없습니다']), b2 = el('button', 'btn', has ? '이번엔 빼기' : '출장비 넣기'); b2.type = 'button';
+  b2.onclick = () => { t.value = has ? t.value.split('\n').filter(l => !/출장/.test(l) || /^(증상|작업|장비|담당|메모|결제)\s*[:：]/.test(l.trim())).join('\n') : t.value.replace(/\s+$/, '') + '\n출장비'; setText(t.value); f.requestSubmit(); };
+  add(out, add(c2, add(el('div', 'acts'), b2)));
+}
+
 const PVIEW = {
   write(box) {
     const f = el('form', 'report'), t = el('textarea'), msg = el('p', 'note'), out = el('div');
@@ -488,19 +507,7 @@ const PVIEW = {
         add(out, el('h2', '', q.to + ' · 합계 ' + won(q.total)), el('p', 'note', '공급가액 ' + won(q.sup) + ' + 부가세 ' + won(q.vat)));
         if (q.cust) add(out, card('거래처 찾음: ' + q.cust.name, [q.cust.biz && '사업자번호 ' + q.cust.biz, q.cust.addr, q.cust.boss && '대표 ' + q.cust.boss]));
         if (r.warn && r.warn.length) { const wc = card('확인해 주세요 ' + r.warn.length + '건', r.warn); wc.classList.add('bad'); add(out, wc); }
-        q.rows.forEach(x => {
-          const m = x.amt < 0 ? '할인' : x.cost === undefined ? '' : x.cost == null ? '도매가 단가표에 없음' : x.cost === 0 ? '부품 원가 없음 (인건비·이동비)' : '도매 ' + won(x.cost * x.qty) + ' · 마진 ' + won(x.amt - x.cost * x.qty) + ' (' + Math.round((x.amt - x.cost * x.qty) / x.amt * 100) + '%)';
-          add(out, card(x.item, [x.qty + '개 × ' + won(x.price), m], won(x.amt)));
-        });
-        if (!(pd && pd.staff)) {   // 대표만: 도매가 있는 줄의 마진 합계, 할인은 마진에서 뺌
-          const cr = q.rows.filter(x => x.cost > 0), disc = q.rows.reduce((a, x) => a + (x.amt < 0 ? -x.amt : 0), 0);
-          if (!cr.length) add(out, el('p', 'note', '도매가를 단가표에 넣으면 마진이 보입니다'));
-          else { const rev = cr.reduce((a, x) => a + x.amt, 0), mg = rev - cr.reduce((a, x) => a + x.cost * x.qty, 0) - disc; add(out, el('p', 'note', '마진 합계 ' + won(mg) + ' (' + Math.round(mg / (rev - disc) * 100) + '%)')); }
-        }
-        // 출장비 물어보기: 있으면 빼기, 없으면 넣기 (글을 고쳐 다시 계산)
-        { const has = q.rows.some(x => /출장/.test(x.item)), c2 = card('출장비를 청구할까요?', [has ? '출장비 줄이 들어 있습니다' : '출장비 줄이 없습니다']), b2 = el('button', 'btn', has ? '이번엔 빼기' : '출장비 넣기'); b2.type = 'button';
-          b2.onclick = () => { t.value = has ? t.value.split('\n').filter(l => !/출장/.test(l)).join('\n') : t.value.replace(/\s+$/, '') + '\n출장비'; ptext = t.value; f.requestSubmit(); };
-          add(out, add(c2, add(el('div', 'acts'), b2))); }
+        rowsView(out, q.rows, !!(pd && pd.staff), t, f, v => { ptext = v; });
         if (!(pd && pd.staff)) add(out, el('p', 'note', '도매·마진은 이 화면에만 보이고 견적서에는 나가지 않습니다.'));
         const go = el('button', 'btn fill', '이대로 견적서 만들기'), m2 = el('p', 'note'); m2.setAttribute('role', 'status');
         go.onclick = async () => {
