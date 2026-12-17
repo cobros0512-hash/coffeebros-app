@@ -458,7 +458,7 @@ function pdfButtons(box, r) {
 const PVIEW = {
   write(box) {
     const f = el('form', 'report'), t = el('textarea'), msg = el('p', 'note'), out = el('div');
-    t.value = ptext; t.rows = 8; t.placeholder = '상무지구 OO카페\n공임 6\n솔밸브 15\n가스켓 2 x2';
+    t.value = ptext; t.rows = 8; t.placeholder = '상무지구 OO카페\n9271 7149  (번호는 뒤 8자리만, 없으면 자동으로 찾음)\n공임 6\n솔밸브 15\n가스켓 2 x2';
     t.oninput = () => { ptext = t.value; out.replaceChildren(); };
     msg.setAttribute('role', 'status');
     add(f, add(el('label', '', '첫 줄은 받는 곳, 숫자는 만원 (부가세 별도) · 수량은 x2 · 금액이 없으면 단가표 판매가'), t), add(el('div', 'acts'), el('button', 'btn fill', '계산해 보기')), msg);
