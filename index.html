@@ -373,7 +373,8 @@ function reportForm(cust) {
     }, 400);
   };
   field('person', '현장 담당자');
-  field('tel', '담당자 연락처', 'input', 'tel').placeholder = '010-0000-0000';
+  const telIn = field('tel', '담당자 연락처', 'input', 'tel'); telIn.placeholder = '뒤 8자리만 (예: 9271 7149)';
+  telIn.onblur = () => { const d = telIn.value.replace(/\D/g, ''); if (d.length === 8) { telIn.value = '010-' + d.slice(0, 4) + '-' + d.slice(4); f.dispatchEvent(new Event('input')); } };   // 대부분 010
   field('dev', '장비').placeholder = '예: 반자동 2그룹';
   field('sym', '증상', 'textarea'); field('work', '작업 내용', 'textarea');
   const more = el('button', 'btn', '+ 부품'); more.type = 'button';
