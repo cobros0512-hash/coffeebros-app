@@ -346,80 +346,57 @@ const VIEW = {
   }
 };
 
+/** 현장보고 = 문자 한 덩어리(12/17 대표: 틀보다 문자, 키인 최소·빠르고 정확하게). 서버가 읽어 정리해 보여 주고, 확인 뒤 저장. */
 function reportForm(cust) {
-  const f = el('form', 'report'), msg = el('p', 'note'), parts = el('div'), input = {};
+  const f = el('form', 'report'), t = el('textarea'), msg = el('p', 'note'), out = el('div');
   msg.setAttribute('role', 'status');
-  const field = (key, name, tag, type) => {
-    const i = el(tag || 'input'); if (type) i.type = type; input[key] = i;
-    add(f, add(el('label', '', name), i)); return i;
-  };
-  field('cust', '현장명 (고객사)').value = cust;
-  const found = el('div', 'found'); add(f, found);
-  let wait, asked = '';
-  input.cust.autocomplete = 'off';
-  input.cust.oninput = () => {
-    clearTimeout(wait); found.replaceChildren();
-    const q = asked = input.cust.value.trim();
-    if (q.replace(/\s/g, '').length < 2) return;
-    wait = setTimeout(async () => {
-      let list; try { list = await api('sites', q); } catch (e) { return; }
-      if (q !== asked) return;                       // 그사이 더 쳤으면 버림
-      if (!list.length) return add(found, el('p', 'note', '처음 가는 현장이면 아래에 담당자 연락처를 남겨 주세요.'));
-      add(found, ...list.map(x => {
-        const b = el('button', '', x.name + (x.tel ? ' · ' + x.tel : '')); b.type = 'button';
-        b.onclick = () => { input.cust.value = x.name; input.person.value = x.who; input.tel.value = x.tel; asked = ''; found.replaceChildren(); f.dispatchEvent(new Event('input')); };
-        return b;
-      }));
-    }, 400);
-  };
-  field('person', '현장 담당자');
-  const telIn = field('tel', '담당자 연락처', 'input', 'tel'); telIn.placeholder = '뒤 8자리만 (예: 9271 7149)';
-  telIn.onblur = () => { const d = telIn.value.replace(/\D/g, ''); if (d.length === 8) { telIn.value = '010-' + d.slice(0, 4) + '-' + d.slice(4); f.dispatchEvent(new Event('input')); } };   // 대부분 010
-  field('dev', '장비').placeholder = '예: 반자동 2그룹';
-  field('sym', '증상', 'textarea'); field('work', '작업 내용', 'textarea');
-  const more = el('button', 'btn', '+ 부품'); more.type = 'button';
-  const part = vals => {
-    const r = el('div', 'part');
-    [['부품 이름', 'text'], ['수량', 'number'], ['단가', 'number']].forEach(([n, type], k) => { const i = el('input'); i.type = type; i.placeholder = n; i.setAttribute('aria-label', n); i.value = (vals || [])[k] || ''; add(r, i); });
-    add(parts, r); return r;
-  };
-  more.onclick = () => part().firstChild.focus();
-  add(f, parts, more);
-  field('labor', '공임·출장비 (부가세 전, 원)', 'input', 'number').min = 0;
-  const check = (key, name) => { const i = el('input'); i.type = 'checkbox'; input[key] = i; add(f, add(el('label', 'chk'), i, el('span', '', name))); };
-  check('unknown', '금액 모름');
-  const pay = field('pay', '결제 방법', 'select');
-  [['계산서', '계산서 (계좌 입금)'], ['카드', '카드'], ['현금', '현금 받음'], ['모름', '모름']].forEach(([v, n]) => { const o = el('option', '', n); o.value = v; add(pay, o); });
-  check('siemens', '지멘스 렌탈 건');
-  const save = el('button', 'btn fill', '보고 저장'); add(f, save, msg);
-  // 임시 저장(12/16 회의): 전화가 오거나 앱이 꺼져도 쓰던 글이 휴대폰에 남는다. 저장에 성공하면 지운다
   let old = null; try { old = JSON.parse(localStorage.getItem('draft')); } catch (e) {}
-  if (old && cust && old.cust !== cust) old = null;   // 다른 현장 보고를 열면 쓰던 글은 안 불러옴
+  if (old && (old.text == null || (cust && old.text.split('\n')[0] !== cust))) old = null;   // 다른 현장을 열면 쓰던 글은 안 불러옴
   const rid = old && old.rid || Date.now().toString(36) + Math.random().toString(36).slice(2, 8);   // 보고 번호(중복 저장 막기)
-  const keepDraft = () => { const d = { rid }; for (const k in input) d[k] = input[k].type === 'checkbox' ? input[k].checked : input[k].value; d.parts = [...parts.children].map(p => [...p.children].map(i => i.value)); localStorage.setItem('draft', JSON.stringify(d)); };
-  f.addEventListener('input', keepDraft);
+  t.rows = 9; t.value = old ? old.text : (cust ? cust + '\n' : '');
+  t.placeholder = '맬러드\n사장님 9271 7149\n증상: 스팀 약함\n스팀 노즐 교체\n스팀팁 3 x2\n공임 6\n카드';
+  const keep = () => localStorage.setItem('draft', JSON.stringify({ rid, text: t.value }));
+  t.oninput = () => { keep(); out.replaceChildren(); };
+  add(f, add(el('label', '', '첫 줄 현장 · 번호는 뒤 8자리 · 끝에 숫자 = 만원(부가세 전) · 번호·담당은 아는 현장이면 자동'), t));
+  // 자주 쓰는 줄은 눌러서 넣기(결제는 하나만 남김)
+  const chips = el('div', 'acts'); chips.style.flexWrap = 'wrap';
+  ['카드', '현금', '계산서', '금액 모름', '지멘스'].forEach(w => {
+    const b = el('button', 'btn', w); b.type = 'button'; b.style.cssText = 'flex:0 0 auto;min-height:42px';
+    b.onclick = () => {
+      let lines = t.value.replace(/\s+$/, '').split('\n');
+      if (['카드', '현금', '계산서'].includes(w)) lines = lines.filter(l => !/^(결제\s*)?(카드|현금|계산서)(\s*결제)?$/.test(l.trim()));
+      if (!lines.some(l => l.trim() === w)) lines.push(w);
+      t.value = lines.join('\n') + '\n'; t.oninput();
+    };
+    add(chips, b);
+  });
+  add(f, chips, add(el('div', 'acts'), el('button', 'btn fill', '정리해 보기')), msg, out);
   if (old) {
-    for (const k in input) if (k in old) input[k][input[k].type === 'checkbox' ? 'checked' : 'value'] = old[k];
-    (old.parts || []).forEach(part);
     const wipe = el('button', 'btn', '비우고 새로 쓰기'); wipe.type = 'button';
     wipe.onclick = () => { localStorage.removeItem('draft'); form = null; render(); };
     msg.textContent = '쓰던 내용을 불러왔습니다.'; add(f, wipe);
   }
   f.onsubmit = async e => {
-    e.preventDefault();
-    if (!input.cust.value.trim() || !input.work.value.trim()) { msg.textContent = '고객사와 작업 내용을 적어 주세요.'; return; }
-    const r = {};
-    for (const k in input) r[k] = input[k].type === 'checkbox' ? input[k].checked : input[k].value;
-    r.parts = [...parts.children].map(p => ({ n: p.children[0].value, q: p.children[1].value, p: p.children[2].value }));
-    r.rid = rid; keepDraft();   // 응답이 끊겨 다시 눌러도 같은 번호 → 서버가 한 번만 저장
-    save.disabled = true; msg.textContent = '저장하는 중입니다…';
-    try { await api('report', JSON.stringify(r)); localStorage.removeItem('draft'); form = null; render(); scrollTo(0, 0); }
-    catch (err) {
-      save.disabled = false;
-      if (err.message === 'auth') return login(say(err));
-      if (err.message === 'big') { msg.textContent = '금액이나 수량이 너무 큽니다. 0이 더 붙지 않았는지 확인해 주세요. (단가·공임 1천만, 수량 100, 합계 5천만까지)'; return; }
-      msg.textContent = '저장하지 못했습니다. 적은 내용은 그대로 있으니 다시 눌러 주세요.';
-    }
+    e.preventDefault(); keep(); out.replaceChildren(); msg.textContent = '정리하는 중입니다…';
+    try {
+      const r = await api('rcheck', t.value); msg.textContent = '';
+      const total = r.parts.reduce((a, x) => a + x.q * x.p, 0) + (Number(r.labor) || 0);
+      add(out, card(r.cust || '(현장 없음)', [(r.person || '') + (r.tel ? ' ' + r.tel : ''), r.dev && '장비 ' + r.dev, r.sym && '증상 ' + r.sym, r.work && '작업 ' + r.work,
+        ...r.parts.map(x => x.n + ' ' + x.q + '개 × ' + won(x.p)), r.labor !== '' && '공임·출장 ' + won(r.labor),
+        '결제 ' + r.pay + (r.siemens ? ' · 지멘스' : '') + (r.unknown ? ' · 금액 모름' : '')], r.unknown ? '' : won(total)));
+      if (r.warn.length) { const w = card('확인해 주세요 ' + r.warn.length + '건', r.warn); w.classList.add('bad'); add(out, w); }
+      const go = el('button', 'btn fill', '이대로 저장'), m2 = el('p', 'note'); go.type = 'button'; m2.setAttribute('role', 'status');
+      go.onclick = async () => {
+        go.disabled = true; m2.textContent = '저장하는 중입니다…';
+        try { await api('report', JSON.stringify({ text: t.value, rid })); localStorage.removeItem('draft'); form = null; render(); scrollTo(0, 0); }
+        catch (err) {
+          go.disabled = false;
+          if (err.message === 'auth') return login(say(err));
+          m2.textContent = err.message === 'big' ? '금액이나 수량이 너무 큽니다. 0이 더 붙지 않았는지 확인해 주세요.' : '저장하지 못했습니다. 적은 내용은 그대로 있으니 다시 눌러 주세요.';
+        }
+      };
+      add(out, add(el('div', 'acts'), go), m2);
+    } catch (err) { if (err.message === 'auth') return login(say(err)); msg.textContent = say(err); }
   };
   return f;
 }
