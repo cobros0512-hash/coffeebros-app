@@ -133,6 +133,8 @@ const ICON = {
 };
 const canReport = () => me.report && me.can.intake === 2;   // me.report 는 저장을 할 줄 아는 서버만 보낸다
 let wsub = 'staff', wdata = null;   // 관제판: 보던 칸, 2분 동안은 받은 자료를 다시 쓴다
+const hm = () => new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit' });   // 저장 시각(한국시간)
+let rdone = '';   // 현장보고 저장 완료 문구
 let form = null;   // 쓰던 현장보고는 다른 화면에 다녀와도 남는다
 function tabs() {
   const t = [['home', '오늘']];
@@ -309,6 +311,7 @@ const VIEW = {
   },
   report(box) {
     const list = el('div');
+    if (rdone) { add(box, el('p', 'note', rdone)); rdone = ''; }
     add(box, form || (form = reportForm('')), el('h2', '', '최근 보고'), list);
     load(list, 'reports', (b, d) => add(b, ...(d.length ? d.map(x => card(x.cust, [x.at + ' · ' + x.who, x.work, x.total !== '' && '합계 ' + won(x.total)], x.state)) : [el('p', 'note', '아직 없습니다.')])));
   },
@@ -422,7 +425,7 @@ function reportForm(cust) {
       const go = el('button', 'btn fill', '이대로 저장'), m2 = el('p', 'note'); go.type = 'button'; m2.setAttribute('role', 'status');
       go.onclick = async () => {
         go.disabled = true; m2.textContent = '저장하는 중입니다…';
-        try { await api('report', JSON.stringify({ text: t.value, rid })); localStorage.removeItem('draft'); form = null; render(); scrollTo(0, 0); }
+        try { await api('report', JSON.stringify({ text: t.value, rid })); rdone = (t.value.split('\n')[0].trim() || '현장보고') + ' 저장했습니다 (' + hm() + ')'; localStorage.removeItem('draft'); form = null; render(); scrollTo(0, 0); }
         catch (err) {
           go.disabled = false;
           if (err.message === 'auth') return login(say(err));
@@ -484,14 +487,23 @@ const PVIEW = {
         if (q.cust) add(out, card('거래처 찾음: ' + q.cust.name, [q.cust.biz && '사업자번호 ' + q.cust.biz, q.cust.addr, q.cust.boss && '대표 ' + q.cust.boss]));
         if (r.warn && r.warn.length) { const wc = card('확인해 주세요 ' + r.warn.length + '건', r.warn); wc.classList.add('bad'); add(out, wc); }
         q.rows.forEach(x => {
-          const m = x.cost === undefined ? '' : x.cost == null ? '도매가 단가표에 없음' : x.cost === 0 ? '부품 원가 없음 (인건비·이동비)' : '도매 ' + won(x.cost * x.qty) + ' · 마진 ' + won(x.amt - x.cost * x.qty) + ' (' + Math.round((x.amt - x.cost * x.qty) / x.amt * 100) + '%)';
+          const m = x.amt < 0 ? '할인' : x.cost === undefined ? '' : x.cost == null ? '도매가 단가표에 없음' : x.cost === 0 ? '부품 원가 없음 (인건비·이동비)' : '도매 ' + won(x.cost * x.qty) + ' · 마진 ' + won(x.amt - x.cost * x.qty) + ' (' + Math.round((x.amt - x.cost * x.qty) / x.amt * 100) + '%)';
           add(out, card(x.item, [x.qty + '개 × ' + won(x.price), m], won(x.amt)));
         });
+        if (!(pd && pd.staff)) {   // 대표만: 도매가 있는 줄의 마진 합계, 할인은 마진에서 뺌
+          const cr = q.rows.filter(x => x.cost > 0), disc = q.rows.reduce((a, x) => a + (x.amt < 0 ? -x.amt : 0), 0);
+          if (!cr.length) add(out, el('p', 'note', '도매가를 단가표에 넣으면 마진이 보입니다'));
+          else { const rev = cr.reduce((a, x) => a + x.amt, 0), mg = rev - cr.reduce((a, x) => a + x.cost * x.qty, 0) - disc; add(out, el('p', 'note', '마진 합계 ' + won(mg) + ' (' + Math.round(mg / (rev - disc) * 100) + '%)')); }
+        }
+        // 출장비 물어보기: 있으면 빼기, 없으면 넣기 (글을 고쳐 다시 계산)
+        { const has = q.rows.some(x => /출장/.test(x.item)), c2 = card('출장비를 청구할까요?', [has ? '출장비 줄이 들어 있습니다' : '출장비 줄이 없습니다']), b2 = el('button', 'btn', has ? '이번엔 빼기' : '출장비 넣기'); b2.type = 'button';
+          b2.onclick = () => { t.value = has ? t.value.split('\n').filter(l => !/출장/.test(l)).join('\n') : t.value.replace(/\s+$/, '') + '\n출장비'; ptext = t.value; f.requestSubmit(); };
+          add(out, add(c2, add(el('div', 'acts'), b2))); }
         if (!(pd && pd.staff)) add(out, el('p', 'note', '도매·마진은 이 화면에만 보이고 견적서에는 나가지 않습니다.'));
         const go = el('button', 'btn fill', '이대로 견적서 만들기'), m2 = el('p', 'note'); m2.setAttribute('role', 'status');
         go.onclick = async () => {
           go.disabled = true; m2.textContent = '견적서를 만드는 중입니다…';
-          try { const s = await api(pre + 'save', t.value); m2.textContent = s.no + ' 저장했습니다.'; go.remove(); pdfButtons(out, s); ptext = ''; }
+          try { const s = await api(pre + 'save', t.value); m2.textContent = s.no + ' 저장했습니다 (' + hm() + ')'; go.remove(); pdfButtons(out, s); ptext = ''; }
           catch (e2) { go.disabled = false; m2.textContent = say(e2); }
         };
         add(out, add(el('div', 'acts'), go), m2);
