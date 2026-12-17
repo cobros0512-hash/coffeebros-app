@@ -458,6 +458,8 @@ const PVIEW = {
         if (r.bad) return msg.textContent = r.bad;
         msg.textContent = ''; const q = r.q;
         add(out, el('h2', '', q.to + ' · 합계 ' + won(q.total)), el('p', 'note', '공급가액 ' + won(q.sup) + ' + 부가세 ' + won(q.vat)));
+        if (q.cust) add(out, card('거래처 찾음: ' + q.cust.name, [q.cust.biz && '사업자번호 ' + q.cust.biz, q.cust.addr, q.cust.boss && '대표 ' + q.cust.boss]));
+        if (r.warn && r.warn.length) { const wc = card('확인해 주세요 ' + r.warn.length + '건', r.warn); wc.classList.add('bad'); add(out, wc); }
         q.rows.forEach(x => {
           const m = x.cost == null ? '도매가 단가표에 없음' : x.cost === 0 ? '부품 원가 없음 (인건비·이동비)' : '도매 ' + won(x.cost * x.qty) + ' · 마진 ' + won(x.amt - x.cost * x.qty) + ' (' + Math.round((x.amt - x.cost * x.qty) / x.amt * 100) + '%)';
           add(out, card(x.item, [x.qty + '개 × ' + won(x.price), m], won(x.amt)));
