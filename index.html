@@ -128,7 +128,8 @@ const ICON = {
   client: 'M4 20V9l8-5 8 5v11M9 20v-6h6v6',
   money: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
   board: 'M5 20v-7M12 20V5M19 20v-10',
-  order: 'M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9'
+  order: 'M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9',
+  quote: 'M7 3h10v18H7zM10 8h4M10 12h4M10 16h2'
 };
 const canReport = () => me.report && me.can.intake === 2;   // me.report 는 저장을 할 줄 아는 서버만 보낸다
 let wsub = 'staff', wdata = null;   // 관제판: 보던 칸, 2분 동안은 받은 자료를 다시 쓴다
@@ -138,6 +139,7 @@ function tabs() {
   if (canReport()) t.push(['report', '현장보고']);
   if (me.can.client) t.push(['client', '거래처']);
   if (MONEY.some(m => me.can[m[0]])) t.push(['money', '정산']);
+  if (me.owner) t.push(['quote', '견적']);
   if (me.owner) t.push(['board', '경영']);
   else if (me.order) t.push(['order', '발주']);   // 대표는 경영 안에서 본다
   return t;
@@ -327,6 +329,14 @@ const VIEW = {
     load(body, sub === 'bill' ? 'bills' : sub, DRAW[sub === 'bill' ? 'bills' : sub]);
   },
   order: box => load(box, 'order', DRAW.order),
+  quote(box) {                                // 우리 견적: 업체 화면과 같은 4칸을 위 단추로
+    pre = 'q.';
+    const bar = el('div', 'acts'), body = el('div');
+    const draw = () => { bar.replaceChildren(); PTABS.forEach(([k, n]) => { const b = el('button', 'btn', n); b.setAttribute('aria-pressed', k === ptab); b.onclick = () => { ptab = k; draw(); }; add(bar, b); }); body.replaceChildren(); PVIEW[ptab](body); };
+    add(box, bar, body);
+    if (pd) return draw();
+    load(body, 'q.boot', (b, d) => { pd = d; draw(); });
+  },
   client(box) {
     const f = el('form'), i = el('input'), out = el('div');
     i.type = 'search'; i.placeholder = '상호, 전화, 동네'; i.setAttribute('aria-label', '거래처 찾기');
@@ -415,7 +425,7 @@ function reportForm(cust) {
 
 
 // ---------- 외부 업체 화면 (12/17): 자기 견적·단가표·회사정보만 ----------
-let pd = null, ptab = 'write', ptext = '';
+let pd = null, ptab = 'write', ptext = '', pre = 'p.';   // pre: 업체 'p.' / 우리 견적 메뉴 'q.'
 function partnerApp(d) { pd = d; prender(); }
 const PTABS = [['write', '견적 쓰기', ICON.report], ['list', '내 견적', ICON.money], ['price', '단가표', ICON.order], ['info', '내 정보', ICON.client]];
 function prender() {
@@ -444,7 +454,7 @@ const PVIEW = {
     f.onsubmit = async e => {
       e.preventDefault(); msg.textContent = '계산하는 중입니다…'; out.replaceChildren();
       try {
-        const r = await api('p.check', t.value);
+        const r = await api(pre + 'check', t.value);
         if (r.bad) return msg.textContent = r.bad;
         msg.textContent = ''; const q = r.q;
         add(out, el('h2', '', q.to + ' · 합계 ' + won(q.total)), el('p', 'note', '공급가액 ' + won(q.sup) + ' + 부가세 ' + won(q.vat)));
@@ -456,7 +466,7 @@ const PVIEW = {
         const go = el('button', 'btn fill', '이대로 견적서 만들기'), m2 = el('p', 'note'); m2.setAttribute('role', 'status');
         go.onclick = async () => {
           go.disabled = true; m2.textContent = '견적서를 만드는 중입니다…';
-          try { const s = await api('p.save', t.value); m2.textContent = s.no + ' 저장했습니다.'; go.remove(); pdfButtons(out, s.no, s.pdf); ptext = ''; }
+          try { const s = await api(pre + 'save', t.value); m2.textContent = s.no + ' 저장했습니다.'; go.remove(); pdfButtons(out, s.no, s.pdf); ptext = ''; }
           catch (e2) { go.disabled = false; m2.textContent = say(e2); }
         };
         add(out, add(el('div', 'acts'), go), m2);
@@ -465,18 +475,18 @@ const PVIEW = {
     add(box, f, out);
   },
   list(box) {
-    load(box, 'p.list', (b, d) => {
+    load(box, pre + 'list', (b, d) => {
       if (!d.length) return add(b, el('p', 'note', '아직 만든 견적이 없습니다.'));
       d.forEach(x => {
         const c = card(x.to, [x.no + ' · ' + x.at, x.state], won(x.total)), btn = el('button', 'btn', '견적서 다시 받기'), slot = el('div');
-        btn.onclick = async () => { btn.disabled = true; try { const r = await api('p.pdf', x.no); btn.remove(); pdfButtons(slot, r.no, r.pdf); } catch (e) { btn.disabled = false; } };
+        btn.onclick = async () => { btn.disabled = true; try { const r = await api(pre + 'pdf', x.no); btn.remove(); pdfButtons(slot, r.no, r.pdf); } catch (e) { btn.disabled = false; } };
         add(b, add(c, add(el('div', 'acts'), btn), slot));
       });
     });
   },
   price(box) {
-    add(box, el('p', 'note', '고칠 품목·가격은 커피브로스에 말씀해 주세요. 도매가는 사장님만 봅니다.'));
-    pd.prices.forEach(x => add(box, card(x.n, ['도매 ' + won(x.cost), x.memo], '판매 ' + won(x.price))));
+    add(box, el('p', 'note', pre === 'q.' ? '품목·가격·줄임말은 시트 "커피브로스_견적"의 단가표 탭에서 고칩니다.' : '고칠 품목·가격은 커피브로스에 말씀해 주세요. 도매가는 사장님만 봅니다.'));
+    pd.prices.forEach(x => add(box, card(x.n, [x.cost == null ? '도매가 없음' : '도매 ' + won(x.cost), x.memo], x.price ? '판매 ' + won(x.price) : '판매가 없음')));
   },
   info(box) {
     const c = pd.info, f = el('form', 'report'), msg = el('p', 'note'), inp = {};
@@ -486,7 +496,7 @@ const PVIEW = {
     add(f, el('button', 'btn fill', '저장'), msg);
     f.onsubmit = async e => {
       e.preventDefault(); msg.textContent = '저장하는 중입니다…';
-      try { pd.info = await api('p.info', JSON.stringify({ 이메일: inp['이메일'].value, 입금계좌: inp['입금계좌'].value })); msg.textContent = '저장했습니다.'; }
+      try { pd.info = await api(pre + 'info', JSON.stringify({ 이메일: inp['이메일'].value, 입금계좌: inp['입금계좌'].value })); msg.textContent = '저장했습니다.'; }
       catch (e2) { msg.textContent = say(e2); }
     };
     add(box, el('h2', '', '직접 넣는 칸'), f);
