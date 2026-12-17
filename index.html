@@ -357,7 +357,7 @@ function reportForm(cust) {
   if (old && (old.text == null || (cust && old.text.split('\n')[0] !== cust))) old = null;   // 다른 현장을 열면 쓰던 글은 안 불러옴
   const rid = old && old.rid || Date.now().toString(36) + Math.random().toString(36).slice(2, 8);   // 보고 번호(중복 저장 막기)
   t.rows = 9; t.value = old ? old.text : '';
-  t.placeholder = '맬러드\n사장님 9271 7149\n증상: 스팀 약함\n스팀 노즐 교체\n스팀팁 3 x2\n공임 6\n카드';
+  t.placeholder = '맬러드\n사장님 9271 7149\n증상: 스팀 약함\n스팀 노즐 교체\n솔밸브\n스팀팁 3 x2\n공임 6\n할인 1\n카드';
   const keep = () => localStorage.setItem('draft', JSON.stringify({ rid, text: t.value }));
   t.oninput = () => { keep(); out.replaceChildren(); };
   // 12/17 대표: 상호부터 치면 아는 정보는 미리 채우고, 없는 것만 적어 달라고 안내
@@ -393,7 +393,7 @@ function reportForm(cust) {
   name.oninput = () => { clearTimeout(timer); timer = setTimeout(() => lookup(name.value), 500); };
   name.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(timer); lookup(name.value); } };
   add(f, add(el('label', '', '상호'), name), info);
-  add(f, add(el('label', '', '내용 · 번호는 뒤 8자리 · 끝에 숫자 = 만원(부가세 전)'), t));
+  add(f, add(el('label', '', '첫 줄은 현장, 숫자는 만원 (부가세 별도) · 수량은 x2 · 이름만 쓰면 단가표 판매가 · 할인은 "할인 3" · 번호는 뒤 8자리'), t));
   if (!old && cust) { name.value = cust; lookup(cust); }   // 달력에서 열면 일정 제목으로 바로 찾기
   // 자주 쓰는 줄은 눌러서 넣기(결제는 하나만 남김)
   const chips = el('div', 'acts'); chips.style.flexWrap = 'wrap';
@@ -417,6 +417,7 @@ function reportForm(cust) {
     e.preventDefault(); keep(); out.replaceChildren(); msg.textContent = '정리하는 중입니다…';
     try {
       const r = await api('rcheck', t.value); msg.textContent = '';
+      if (r.text) { t.value = r.text; keep(); }   // 단가표로 채운 금액까지 입력칸에 다시 써 줌 → 숫자만 고쳐 다시 누르면 됨
       const total = r.parts.reduce((a, x) => a + x.q * x.p, 0) + (Number(r.labor) || 0);
       add(out, card(r.cust || '(현장 없음)', [(r.person || '') + (r.tel ? ' ' + r.tel : ''), r.dev && '장비 ' + r.dev, r.sym && '증상 ' + r.sym, r.work && '작업 ' + r.work,
         ...r.parts.map(x => x.n + ' ' + x.q + '개 × ' + won(x.p)), r.labor !== '' && '공임·출장 ' + won(r.labor),
@@ -473,16 +474,17 @@ function pdfButtons(box, r) {
 const PVIEW = {
   write(box) {
     const f = el('form', 'report'), t = el('textarea'), msg = el('p', 'note'), out = el('div');
-    t.value = ptext; t.rows = 8; t.placeholder = '상무지구 OO카페\n9271 7149  (번호는 뒤 8자리만, 없으면 자동으로 찾음)\n공임 6\n솔밸브 15\n가스켓 2 x2';
+    t.value = ptext; t.rows = 8; t.placeholder = '상무지구 OO카페\n9271 7149  (번호는 뒤 8자리만, 없으면 자동으로 찾음)\n솔밸브\n가스켓 2 x2\n공임 6\n할인 1';
     t.oninput = () => { ptext = t.value; out.replaceChildren(); };
     msg.setAttribute('role', 'status');
-    add(f, add(el('label', '', '첫 줄은 받는 곳, 숫자는 만원 (부가세 별도) · 수량은 x2 · 금액이 없으면 단가표 판매가'), t), add(el('div', 'acts'), el('button', 'btn fill', '계산해 보기')), msg);
+    add(f, add(el('label', '', '첫 줄은 받는 곳, 숫자는 만원 (부가세 별도) · 수량은 x2 · 이름만 쓰면 단가표 판매가 · 할인은 "할인 3" · 번호는 뒤 8자리'), t), add(el('div', 'acts'), el('button', 'btn fill', '계산해 보기')), msg);
     f.onsubmit = async e => {
       e.preventDefault(); msg.textContent = '계산하는 중입니다…'; out.replaceChildren();
       try {
         const r = await api(pre + 'check', t.value);
         if (r.bad) return msg.textContent = r.bad;
         msg.textContent = ''; const q = r.q;
+        if (q.text) { t.value = q.text; ptext = q.text; }   // 채운 금액을 입력칸에 다시 써 줌 → 고쳐서 다시 누르면 됨
         add(out, el('h2', '', q.to + ' · 합계 ' + won(q.total)), el('p', 'note', '공급가액 ' + won(q.sup) + ' + 부가세 ' + won(q.vat)));
         if (q.cust) add(out, card('거래처 찾음: ' + q.cust.name, [q.cust.biz && '사업자번호 ' + q.cust.biz, q.cust.addr, q.cust.boss && '대표 ' + q.cust.boss]));
         if (r.warn && r.warn.length) { const wc = card('확인해 주세요 ' + r.warn.length + '건', r.warn); wc.classList.add('bad'); add(out, wc); }
