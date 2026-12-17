@@ -65,6 +65,7 @@ const API = 'https://script.google.com/macros/s/AKfycbxhB2KOa89SdP2pHstZMGZoY9zx
   CLIENT_ID = '39947230936-lhvpgfnmamdci4jdqah6cuoorjhi542h.apps.googleusercontent.com';
 
 // 구글 증표는 1시간짜리. 앱을 닫았다 다시 열어도 그 안에는 다시 로그인하지 않는다
+const P = new URLSearchParams(location.search).get('p') || '';   // 대표의 업체 화면 미리보기(서버가 대표에게만 허락)
 let token = localStorage.getItem('t') || '', me = null, tab = 'home', sub = '', first = null;
 // 지난번 첫 화면을 저장해 두고 바로 보여 준다. 로그인한 사람 것만 꺼낸다
 const account = () => { try { return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub; } catch (e) { return ''; } };
@@ -83,7 +84,7 @@ function link(text, href) { const a = el('a', 'btn', text); a.href = href; a.tar
 
 async function api(op, arg) {
   // 머리글을 붙이지 않는다 → 브라우저의 사전 확인(preflight) 없이 Apps Script 로 감
-  const j = await (await fetch(API, { method: 'POST', body: JSON.stringify({ t: token, op, arg }) })).json();
+  const j = await (await fetch(API, { method: 'POST', body: JSON.stringify({ t: token, op, arg, p: P || undefined }) })).json();
   if (j.err) throw new Error(j.err);
   return j.data;
 }
@@ -104,10 +105,11 @@ function login(msg) {
 
 async function start() {
   if (!token) return login();
-  const old = saved();
+  const old = P ? null : saved();
   if (old) { me = old.me; render(); } else app.replaceChildren(el('p', 'note', '불러오는 중입니다…'));
   try {
     const d = await api('boot');
+    if (d.partner) return partnerApp(d);   // 외부 업체: 화면 자체가 다르다. 우리 메뉴·자료는 하나도 없음
     const same = old && JSON.stringify([old.me, old.today]) === JSON.stringify([d.me, d.today]);
     me = d.me; keep(d.me, d.today);
     if (!same) { first = d.today; render(); }
@@ -411,6 +413,85 @@ function reportForm(cust) {
   return f;
 }
 
+
+// ---------- 외부 업체 화면 (12/17): 자기 견적·단가표·회사정보만 ----------
+let pd = null, ptab = 'write', ptext = '';
+function partnerApp(d) { pd = d; prender(); }
+const PTABS = [['write', '견적 쓰기', ICON.report], ['list', '내 견적', ICON.money], ['price', '단가표', ICON.order], ['info', '내 정보', ICON.client]];
+function prender() {
+  const head = add(el('header'), el('h1', '', PTABS.find(t => t[0] === ptab)[1]), el('p', '', pd.name + (P ? ' · 대표 미리보기' : '')));
+  const main = el('main'), nav = el('nav');
+  PTABS.forEach(([k, n, ic]) => { const b = el('button'); b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + ic + '"/></svg>'; add(b, el('span', '', n)); if (k === ptab) b.setAttribute('aria-current', 'page'); b.onclick = () => { ptab = k; prender(); scrollTo(0, 0); }; add(nav, b); });
+  app.replaceChildren(head, main, nav);
+  PVIEW[ptab](main);
+}
+function pdfButtons(box, no, b64) {
+  const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), name = '견적서_' + no + '.pdf';
+  const file = new File([bytes], name, { type: 'application/pdf' }), url = URL.createObjectURL(file);
+  const acts = el('div', 'acts'), share = el('button', 'btn fill', '카톡 등으로 보내기'), dl = el('a', 'btn', 'PDF 받기');
+  dl.href = url; dl.download = name;
+  share.onclick = async () => { try { await navigator.share({ files: [file], title: name }); } catch (e) { if (e.name !== 'AbortError') location.href = url; } };
+  if (navigator.canShare && navigator.canShare({ files: [file] })) add(acts, share);
+  add(box, add(acts, dl));
+}
+const PVIEW = {
+  write(box) {
+    const f = el('form', 'report'), t = el('textarea'), msg = el('p', 'note'), out = el('div');
+    t.value = ptext; t.rows = 8; t.placeholder = '받는곳: 상무지구 OO카페\n1. 출장료 6만\n2. 솔밸브 x2\n3. 공임 5만원';
+    t.oninput = () => { ptext = t.value; out.replaceChildren(); };
+    msg.setAttribute('role', 'status');
+    add(f, add(el('label', '', '문자 보내듯 적어 주세요 (금액이 없으면 단가표 판매가)'), t), add(el('div', 'acts'), el('button', 'btn fill', '계산해 보기')), msg);
+    f.onsubmit = async e => {
+      e.preventDefault(); msg.textContent = '계산하는 중입니다…'; out.replaceChildren();
+      try {
+        const r = await api('p.check', t.value);
+        if (r.bad) return msg.textContent = r.bad;
+        msg.textContent = ''; const q = r.q;
+        add(out, el('h2', '', q.to + ' · 합계 ' + won(q.total)), el('p', 'note', '공급가액 ' + won(q.sup) + ' + 부가세 ' + won(q.vat)));
+        q.rows.forEach(x => {
+          const m = x.cost == null ? '도매가 단가표에 없음' : x.cost === 0 ? '부품 원가 없음 (인건비·이동비)' : '도매 ' + won(x.cost * x.qty) + ' · 마진 ' + won(x.amt - x.cost * x.qty) + ' (' + Math.round((x.amt - x.cost * x.qty) / x.amt * 100) + '%)';
+          add(out, card(x.item, [x.qty + '개 × ' + won(x.price), m], won(x.amt)));
+        });
+        add(out, el('p', 'note', '도매·마진은 이 화면에만 보이고 견적서에는 나가지 않습니다.'));
+        const go = el('button', 'btn fill', '이대로 견적서 만들기'), m2 = el('p', 'note'); m2.setAttribute('role', 'status');
+        go.onclick = async () => {
+          go.disabled = true; m2.textContent = '견적서를 만드는 중입니다…';
+          try { const s = await api('p.save', t.value); m2.textContent = s.no + ' 저장했습니다.'; go.remove(); pdfButtons(out, s.no, s.pdf); ptext = ''; }
+          catch (e2) { go.disabled = false; m2.textContent = say(e2); }
+        };
+        add(out, add(el('div', 'acts'), go), m2);
+      } catch (e3) { if (e3.message === 'auth') return login(say(e3)); msg.textContent = say(e3); }
+    };
+    add(box, f, out);
+  },
+  list(box) {
+    load(box, 'p.list', (b, d) => {
+      if (!d.length) return add(b, el('p', 'note', '아직 만든 견적이 없습니다.'));
+      d.forEach(x => {
+        const c = card(x.to, [x.no + ' · ' + x.at, x.state], won(x.total)), btn = el('button', 'btn', '견적서 다시 받기'), slot = el('div');
+        btn.onclick = async () => { btn.disabled = true; try { const r = await api('p.pdf', x.no); btn.remove(); pdfButtons(slot, r.no, r.pdf); } catch (e) { btn.disabled = false; } };
+        add(b, add(c, add(el('div', 'acts'), btn), slot));
+      });
+    });
+  },
+  price(box) {
+    add(box, el('p', 'note', '고칠 품목·가격은 커피브로스에 말씀해 주세요. 도매가는 사장님만 봅니다.'));
+    pd.prices.forEach(x => add(box, card(x.n, ['도매 ' + won(x.cost), x.memo], '판매 ' + won(x.price))));
+  },
+  info(box) {
+    const c = pd.info, f = el('form', 'report'), msg = el('p', 'note'), inp = {};
+    msg.setAttribute('role', 'status');
+    add(box, card(c['표시이름'] || c['상호'] || pd.name, ['대표 ' + (c['대표'] || ''), '사업자번호 ' + (c['사업자등록번호'] || ''), c['주소'], c['연락처']]));
+    [['이메일', 'email'], ['입금계좌', 'text']].forEach(([k, type]) => { const i = el('input'); i.type = type; i.value = c[k] || ''; inp[k] = i; add(f, add(el('label', '', k + (k === '입금계좌' ? ' (견적서에 찍힘)' : '')), i)); });
+    add(f, el('button', 'btn fill', '저장'), msg);
+    f.onsubmit = async e => {
+      e.preventDefault(); msg.textContent = '저장하는 중입니다…';
+      try { pd.info = await api('p.info', JSON.stringify({ 이메일: inp['이메일'].value, 입금계좌: inp['입금계좌'].value })); msg.textContent = '저장했습니다.'; }
+      catch (e2) { msg.textContent = say(e2); }
+    };
+    add(box, el('h2', '', '직접 넣는 칸'), f);
+  }
+};
 // 휴대폰 홈 화면에 앱으로 깔기 (앱스토어 없이)
 let installEvent = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e; });
