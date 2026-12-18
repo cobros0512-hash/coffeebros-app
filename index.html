@@ -129,7 +129,8 @@ const ICON = {
   money: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
   board: 'M5 20v-7M12 20V5M19 20v-10',
   order: 'M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9',
-  quote: 'M7 3h10v18H7zM10 8h4M10 12h4M10 16h2'
+  quote: 'M7 3h10v18H7zM10 8h4M10 12h4M10 16h2',
+  decide: 'M5 12l4 4 10-10M4 20h16'
 };
 const canReport = () => me.report && me.can.intake === 2;   // me.report 는 저장을 할 줄 아는 서버만 보낸다
 let wsub = 'staff', wdata = null;   // 관제판: 보던 칸, 2분 동안은 받은 자료를 다시 쓴다
@@ -142,7 +143,7 @@ function tabs() {
   if (me.can.client) t.push(['client', '거래처']);
   if (MONEY.some(m => me.can[m[0]])) t.push(['money', '정산']);
   if (me.owner || me.can.intake) t.push(['quote', '견적']);
-  if (me.owner) t.push(['board', '경영']);
+  if (me.owner) t.push(['board', '경영'], ['decide', '결정']);   // 대표 결정: 서버도 대표만 답함
   else if (me.order) t.push(['order', '발주']);   // 대표는 경영 안에서 본다
   return t;
 }
@@ -334,6 +335,23 @@ const VIEW = {
     load(body, sub === 'bill' ? 'bills' : sub, DRAW[sub === 'bill' ? 'bills' : sub]);
   },
   order: box => load(box, 'order', DRAW.order),
+  decide(box) {                               // 대표 결정(12/18): 대기·보류 카드에 예/보류/아니오 + 메모 한 줄
+    load(box, 'dlist', (b, d) => {
+      if (!d.wait.length) add(b, el('p', 'note', '지금 결정할 것이 없습니다.'));
+      d.wait.forEach(x => {
+        const c = card(x.no + '. ' + x.what, [x.area + ' · ' + x.at, x.rec && '추천: ' + x.rec, x.st === '보류' && '보류함 ' + x.ans + (x.memo ? ' · ' + x.memo : '')], x.st === '보류' ? '보류' : '');
+        const memo = el('input'), bar = el('div', 'acts'), msg = el('p', 'note');
+        memo.placeholder = '메모 (선택)'; memo.value = x.memo || ''; msg.setAttribute('role', 'status');
+        ['예', '보류', '아니오'].forEach(st => { const btn = el('button', 'btn' + (st === '예' ? ' fill' : ''), st); btn.onclick = async () => {
+          bar.querySelectorAll('button').forEach(z => z.disabled = true); msg.textContent = '저장 중…';
+          try { await api('dset', JSON.stringify({ row: x.row, no: x.no, st, memo: memo.value })); msg.textContent = st + '(으)로 저장했습니다.'; setTimeout(render, 700); }
+          catch (e) { if (e.message === 'auth') return login(say(e)); bar.querySelectorAll('button').forEach(z => z.disabled = false); msg.textContent = say(e); }
+        }; add(bar, btn); });
+        add(b, add(c, memo, bar, msg));
+      });
+      if (d.done.length) add(b, el('h2', '', '최근 답한 것'), ...d.done.map(x => card(x.no + '. ' + x.what, [x.ans + (x.memo ? ' · ' + x.memo : ''), x.done && '처리: ' + x.done], x.st)));
+    });
+  },
   quote(box) {                                // 우리 견적: 업체 화면과 같은 4칸을 위 단추로
     pre = 'q.';
     const bar = el('div', 'acts'), body = el('div');
