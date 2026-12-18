@@ -88,7 +88,7 @@ async function api(op, arg) {
   if (j.err) throw new Error(j.err);
   return j.data;
 }
-const SAY = { denied: '이 계정에는 권한이 없습니다. 대표님께 초대를 부탁해 주세요.', auth: '로그인이 끝났습니다. 다시 로그인해 주세요.' };
+const SAY = { denied: '이 계정에는 권한이 없습니다. 대표님께 초대를 부탁해 주세요.', auth: '로그인이 끝났습니다. 다시 로그인해 주세요.', stale: '그 사이 보고가 바뀌었습니다. 목록을 새로 열어 다시 눌러 주세요.' };
 const say = e => SAY[e.message] || '불러오지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.';
 
 function login(msg) {
@@ -313,7 +313,9 @@ const VIEW = {
     const list = el('div');
     if (rdone) { add(box, el('p', 'note', rdone)); rdone = ''; }
     add(box, form || (form = reportForm('')), el('h2', '', '최근 보고'), list);
-    load(list, 'reports', (b, d) => add(b, ...(d.length ? d.map(x => card(x.cust, [x.at + ' · ' + x.who, x.work, x.total !== '' && '합계 ' + won(x.total)], x.state)) : [el('p', 'note', '아직 없습니다.')])));
+    load(list, 'reports', (b, d) => add(b, ...(d.length ? d.map(x => { const c = card(x.cust, [x.at + ' · ' + x.who, x.work, x.total !== '' && '합계 ' + won(x.total), x.edited && '수정 ' + x.edited], x.state);
+      if (x.ed) { const b = el('button', 'btn', '고치기'); b.onclick = async () => { b.disabled = true; try { const g = await api('rget', String(x.row)); form = reportForm('', g); render(); scrollTo(0, 0); } catch (err) { b.disabled = false; if (err.message === 'auth') return login(say(err)); b.textContent = say(err); } }; add(c, b); }
+      return c; }) : [el('p', 'note', '아직 없습니다.')])));
   },
   board(box) {                                // 경영: 관제판(직원·AI) + 진척
     const bar = el('div', 'acts'), body = el('div');
@@ -350,15 +352,15 @@ const VIEW = {
 };
 
 /** 현장보고 = 문자 한 덩어리(12/17 대표: 틀보다 문자, 키인 최소·빠르고 정확하게). 서버가 읽어 정리해 보여 주고, 확인 뒤 저장. */
-function reportForm(cust) {
+function reportForm(cust, edit) {   // edit = { row, at, text }: 이미 저장된 보고 고치기(12/18)
   const f = el('form', 'report'), t = el('textarea'), msg = el('p', 'note'), out = el('div');
   msg.setAttribute('role', 'status');
-  let old = null; try { old = JSON.parse(localStorage.getItem('draft')); } catch (e) {}
+  let old = null; try { if (!edit) old = JSON.parse(localStorage.getItem('draft')); } catch (e) {}
   if (old && (old.text == null || (cust && old.text.split('\n')[0] !== cust))) old = null;   // 다른 현장을 열면 쓰던 글은 안 불러옴
   const rid = old && old.rid || Date.now().toString(36) + Math.random().toString(36).slice(2, 8);   // 보고 번호(중복 저장 막기)
-  t.rows = 9; t.value = old ? old.text : '';
+  t.rows = 9; t.value = edit ? edit.text : old ? old.text : '';
   t.placeholder = '맬러드\n사장님 9271 7149\n증상: 스팀 약함\n스팀 노즐 교체\n솔밸브\n스팀팁 3 x2\n공임 6\n할인 1\n카드';
-  const keep = () => localStorage.setItem('draft', JSON.stringify({ rid, text: t.value }));
+  const keep = () => edit || localStorage.setItem('draft', JSON.stringify({ rid, text: t.value }));
   t.oninput = () => { keep(); out.replaceChildren(); };
   // 12/17 대표: 상호부터 치면 아는 정보는 미리 채우고, 없는 것만 적어 달라고 안내
   const name = el('input'), info = el('div'); name.placeholder = '상호 (예: 맬러드)'; name.enterKeyHint = 'search';
@@ -392,9 +394,10 @@ function reportForm(cust) {
   };
   name.oninput = () => { clearTimeout(timer); timer = setTimeout(() => lookup(name.value), 500); };
   name.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(timer); lookup(name.value); } };
-  add(f, add(el('label', '', '상호'), name), info);
+  if (edit) { const x = el('button', 'btn', '고치기 취소'); x.type = 'button'; x.onclick = () => { form = null; render(); }; add(f, el('p', 'note', '저장된 보고를 고치는 중입니다. 처음 내용은 시트에 남습니다.'), x); }
+  else add(f, add(el('label', '', '상호'), name), info);
   add(f, add(el('label', '', '첫 줄은 현장, 숫자는 만원 (부가세 별도) · 수량은 x2 · 이름만 쓰면 단가표 판매가 · 할인은 "할인 3" · 번호는 뒤 8자리'), t));
-  if (!old && cust) { name.value = cust; lookup(cust); }   // 달력에서 열면 일정 제목으로 바로 찾기
+  if (!old && cust && !edit) { name.value = cust; lookup(cust); }   // 달력에서 열면 일정 제목으로 바로 찾기
   // 자주 쓰는 줄은 눌러서 넣기(결제는 하나만 남김)
   const chips = el('div', 'acts'); chips.style.flexWrap = 'wrap';
   ['카드', '현금', '계산서', '금액 모름', '지멘스'].forEach(w => {
@@ -428,9 +431,10 @@ function reportForm(cust) {
       const go = el('button', 'btn fill', '이대로 저장'), m2 = el('p', 'note'); go.type = 'button'; m2.setAttribute('role', 'status');
       go.onclick = async () => {
         go.disabled = true; m2.textContent = '저장하는 중입니다…';
-        try { await api('report', JSON.stringify({ text: t.value, rid })); rdone = (t.value.split('\n')[0].trim() || '현장보고') + ' 저장했습니다 (' + hm() + ')'; localStorage.removeItem('draft'); form = null; render(); scrollTo(0, 0); }
+        try { await (edit ? api('rfix', JSON.stringify({ row: edit.row, at: edit.at, text: t.value })) : api('report', JSON.stringify({ text: t.value, rid }))); rdone = (t.value.split('\n')[0].trim() || '현장보고') + (edit ? ' 고쳐 저장했습니다 (' : ' 저장했습니다 (') + hm() + ')'; edit || localStorage.removeItem('draft'); form = null; render(); scrollTo(0, 0); }
         catch (err) {
           go.disabled = false;
+          if (err.message === 'stale') return m2.textContent = say(err);
           if (err.message === 'auth') return login(say(err));
           m2.textContent = err.message === 'big' ? '금액이나 수량이 너무 큽니다. 0이 더 붙지 않았는지 확인해 주세요.' : err.message === 'neg' ? '할인이 합계보다 큽니다. 금액을 확인해 주세요.' : '저장하지 못했습니다. 적은 내용은 그대로 있으니 다시 눌러 주세요.';
         }
