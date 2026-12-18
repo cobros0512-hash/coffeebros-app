@@ -462,7 +462,7 @@ function prender() {
 function pdfButtons(box, r) {
   const bytes = Uint8Array.from(atob(r.pdf), c => c.charCodeAt(0)), name = '견적서_' + r.no + '.pdf';
   const file = new File([bytes], name, { type: 'application/pdf' }), url = URL.createObjectURL(file);
-  const msg = '안녕하세요, ' + r.name + '입니다. ' + r.to + ' 견적서 보내드립니다.' + (r.link ? '\n' + r.link : '') + '\n확인 후 편하게 연락 주세요.';
+  const msg = '안녕하세요, ' + (r.mgr ? r.name + ' ' + r.mgr.split(' · ')[0] : r.name) + '입니다. ' + r.to + ' 견적서 보내드립니다.' + (r.link ? '\n' + r.link : '') + '\n확인 후 편하게 연락 주세요.';
   const acts = el('div', 'report'); acts.style.cssText = 'display:flex;margin-top:12px';
   if (r.link) { const sms = el('a', 'btn fill', r.tel ? '문자 보내기 (' + r.tel.replace(/(\d{3})(\d{3,4})(\d{4})/, '$1-$2-$3') + ')' : '문자 보내기 (번호 고르기)'); sms.href = 'sms:' + (r.tel || '') + '?&body=' + encodeURIComponent(msg); add(acts, sms); }
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
