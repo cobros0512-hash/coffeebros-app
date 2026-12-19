@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#f6f5f4">
+<meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="커피브로스">
 <title>커피브로스 ERP</title>
@@ -12,51 +12,85 @@
 <link rel="preconnect" href="https://script.googleusercontent.com">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@600&family=Cormorant+Garamond:wght@600&display=swap" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" rel="stylesheet">
 <style>
-:root{--ink:#1c1a1b;--muted:#635d5e;--paper:#f6f5f4;--card:#fff;--line:#e3dfdc;--cherry:#7b1e2e;--tint:#f3e8ea}
+/* 12-19 A안 "차분한 고급": 디자인규칙_2026-12 그대로. 흰 60 · 회색 22 · 그린 13 · 황동 5 */
+:root{--ink:#18201C;--muted:#5E6863;--paper:#F1F3F2;--card:#fff;--line:#D5DAD7;--green:#237454;--deep:#174D38;--pale:#E7EFEA;--brass:#8C6D3F;--brass-l:#C9AB78;
+  --serif:'Noto Serif KR',serif;--sans:'Pretendard Variable',Pretendard,'Apple SD Gothic Neo',sans-serif}
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--paper);color:var(--ink);font:18px/1.5 'Pretendard Variable','Apple SD Gothic Neo',sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+body{background:var(--paper);color:var(--ink);font:17px/1.55 var(--sans);word-break:keep-all;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
 .app{max-width:440px;margin:0 auto;padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 button,input{font:inherit;color:inherit}button{cursor:pointer}
-:focus-visible{outline:3px solid var(--cherry);outline-offset:2px}
-header{padding:calc(22px + env(safe-area-inset-top)) 20px 4px}
-header h1{font-size:26px;font-weight:700;letter-spacing:-.025em;line-height:1.3}header p{font-size:16px;color:var(--muted);margin-top:2px}
+:focus-visible{outline:3px solid var(--green);outline-offset:2px}
+svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+/* 머리: 흰 띠, 제목은 본명조(한 화면에 한 번), 오른쪽 작은 로고 */
+header{background:var(--card);border-bottom:1px solid var(--line);padding:calc(18px + env(safe-area-inset-top)) 20px 20px;display:grid;grid-template-columns:1fr auto;align-items:end;gap:0 12px}
+header p{grid-row:1;font-size:14px;color:var(--brass);font-weight:600;letter-spacing:.01em}header p i{font-style:normal;font-weight:500;color:var(--muted);margin-left:8px}
+header h1{grid-row:2;font:600 30px/1.25 var(--serif);letter-spacing:-.02em;margin-top:2px}
+header .mk{grid-row:1/3;grid-column:2;width:36px;height:36px;color:var(--green);align-self:start}
+.sum{grid-column:1/-1;display:flex;margin-top:18px;padding-top:16px;border-top:1px solid var(--paper)}
+.sum div{flex:1;padding-left:14px;border-left:1px solid var(--line)}.sum div:first-child{padding-left:0;border-left:0}
+.sum strong small{font-size:16px;font-weight:600;color:var(--muted);margin-left:2px}
+.sum strong{display:block;font-size:30px;font-weight:700;line-height:1.1;letter-spacing:-.02em}.sum span{font-size:14px;color:var(--muted)}
+.sum div:first-child strong{color:var(--green)}
 main{padding:4px 16px}
-h2{font-size:18px;margin:22px 4px 8px}
-.card,.hero{background:var(--card);border:0;border-radius:14px;padding:18px;margin-bottom:10px;box-shadow:0 1px 2px rgba(28,26,27,.06)}
+h2{font-size:20px;font-weight:700;letter-spacing:-.01em;margin:28px 4px 12px;display:flex;align-items:baseline;gap:8px}
+h2 small{font-size:15px;font-weight:500;color:var(--muted)}
+.card,.hero{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:10px}
+.card.now{border-left:4px solid var(--green);padding-left:16px}
 .row{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
-.card b{font-size:19px;line-height:1.4}
+.card b{font-size:19px;font-weight:700;line-height:1.4;letter-spacing:-.01em}
 .card span{display:block;color:var(--muted);font-size:16px}
 .card em{font-style:normal;font-weight:700;white-space:nowrap}
-.hero{width:100%;text-align:left;margin-top:14px}
-.hero strong{display:block;font-size:34px;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
-.hero{background:var(--cherry);color:#fff}.hero .note{color:#fff;opacity:.8;margin:4px 0 0}
-.note{color:var(--muted);font-size:16px;margin:10px 4px}
-.acts{display:flex;gap:8px;margin-top:12px}
-.btn{flex:1;min-height:50px;border-radius:12px;border:1.5px solid var(--cherry);background:var(--card);color:var(--cherry);font-weight:700;display:flex;align-items:center;justify-content:center;text-decoration:none;padding:0 12px}
-.btn.fill,.btn[aria-pressed=true]{background:var(--cherry);color:#fff}
+.card .time{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:2px}
+.card .time strong{font-size:17px;color:var(--green)}.card .time small{font-size:14px;color:var(--muted)}
+.card:not(.now) .time strong{color:var(--ink)}
+.card .who{margin-top:10px;padding-top:10px;border-top:1px solid var(--paper);font-size:15px}
+em.chip{font-size:14px;font-weight:600;padding:5px 11px;border-radius:999px;background:var(--paper);color:var(--muted);line-height:1.3}
+em.chip.new{background:var(--pale);color:var(--deep)}em.chip.wait{background:#fff;color:var(--brass);box-shadow:inset 0 0 0 1px var(--brass-l)}
+.hero{width:100%;text-align:left;margin-top:14px;background:var(--deep);border-color:var(--deep);color:#fff}
+.hero strong{display:block;font-size:34px;font-weight:700;letter-spacing:-.03em}
+.hero .note{color:#CFE0D7;margin:4px 0 0}
+.note{color:var(--muted);font-size:16px;margin:10px 4px}.card .note:empty{display:none}
+.card span.key{color:var(--ink)}
+.big b{font-size:22px}
+.acts{display:flex;gap:8px;margin-top:14px}
+.btn{flex:1;min-height:52px;border-radius:10px;border:1.5px solid var(--green);background:var(--card);color:var(--deep);font-weight:650;font-size:17px;display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;padding:0 12px}
+.btn.fill{background:var(--green);border-color:var(--green);color:#fff}
+.btn:active{background:var(--deep);color:#fff}
+/* 위 칸 고르기(접수·정산·경영): 회색 홈 위에 흰 칸 하나 */
+.acts:has(>[aria-pressed]){background:#E4E8E6;border-radius:12px;padding:4px;gap:4px;margin:16px 0 16px}
+.acts>[aria-pressed]{border:0;background:none;color:var(--muted);min-height:48px;border-radius:9px;font-weight:600}
+.acts>[aria-pressed=true]{background:var(--card);color:var(--ink);font-weight:700;box-shadow:0 1px 2px rgba(24,32,28,.12)}
 label{display:block;font-size:16px;color:var(--muted)}label>input,label>select,label>textarea{display:block;color:var(--ink);margin-top:4px}
-select,textarea,.part input{font:inherit;width:100%;min-height:52px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);padding:0 14px}textarea{min-height:96px;padding:12px 14px}
+select,textarea,.part input{font:inherit;width:100%;min-height:52px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);padding:0 14px}textarea{min-height:96px;padding:12px 14px}
 .report{flex-direction:column;gap:12px}.report .btn{flex:none;min-height:52px}
-.chk{display:flex;gap:10px;align-items:center;min-height:44px}.chk input{width:24px;height:24px;min-height:0;margin:0}
-.found{display:flex;flex-direction:column;gap:6px}.found:empty{display:none}.found button{text-align:left;min-height:48px;padding:8px 14px;border:0;border-radius:12px;background:var(--tint)}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px}.chk input{width:24px;height:24px;min-height:0;margin:0;accent-color:var(--green)}
+.found{display:flex;flex-direction:column;gap:6px}.found:empty{display:none}.found button{text-align:left;min-height:48px;padding:8px 14px;border:0;border-radius:10px;background:var(--pale)}
 .part{display:grid;grid-template-columns:2fr 1fr 1.4fr;gap:6px;margin-bottom:6px}.part input{padding:0 8px;min-width:0}
-input{width:100%;min-height:52px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);padding:0 14px}
-form{display:flex;gap:8px;margin-top:14px}form .btn{flex:none}
-nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:440px;background:var(--card);border-top:1px solid var(--line);display:flex;padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
-nav button{flex:1;border:0;background:none;color:#8b8486;min-height:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:14px;font-weight:500;letter-spacing:-.01em}
-nav svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-nav button[aria-current=page]{color:var(--cherry);font-weight:700}
+input{width:100%;min-height:52px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);padding:0 14px}
+input:focus{border-color:var(--green);outline:0}
+form{display:flex;gap:8px;margin-top:16px}form .btn{flex:none;min-width:84px}
+/* 거래처 상세: 이름표 칸 + 값 */
+.card dl hr{grid-column:1/-1;border:0;border-top:1px solid var(--paper);margin:2px 0}
+.card dl{display:grid;grid-template-columns:64px 1fr;gap:14px 12px;margin-top:14px;padding-top:14px;border-top:1px solid var(--paper)}
+.card dt{font-size:14px;color:var(--muted);padding-top:2px}.card dd{font-size:16px}
+.card dd.tel{font-size:19px;font-weight:700;letter-spacing:.01em}
+nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:440px;background:var(--card);border-top:1px solid var(--line);display:flex;padding:0 6px env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;color:var(--muted);min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:14px;font-weight:500;position:relative}
+nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+nav button[aria-current=page]{color:var(--green);font-weight:700}
+nav button[aria-current=page]::before{content:"";position:absolute;top:0;left:28%;right:28%;height:3px;border-radius:0 0 3px 3px;background:var(--green)}
 .picks{display:flex;flex-wrap:wrap;gap:0 18px;margin-top:8px}
-.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 4px}.nums div{background:var(--card);border-radius:14px;padding:14px 8px;text-align:center;box-shadow:0 1px 2px rgba(28,26,27,.06)}
-.nums strong{display:block;font-size:28px;line-height:1.2;font-variant-numeric:tabular-nums}.nums span{font-size:16px;color:var(--muted)}
-.card.bad{box-shadow:inset 0 0 0 2px var(--cherry)}.card .warn{color:var(--cherry);font-weight:700}
-.own{display:flex;gap:8px;margin:12px 0 14px}.own button{flex:1;min-height:50px;border:0;border-radius:12px;background:var(--tint);color:var(--cherry);font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px}
-.own i{font-style:normal;background:var(--cherry);color:#fff;border-radius:10px;font-size:14px;padding:1px 8px}.own i:empty{display:none}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 4px}.nums div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 12px}
+.nums strong{display:block;font-size:28px;line-height:1.2}.nums span{font-size:15px;color:var(--muted)}
+.card.bad{border-color:#A23B2E;box-shadow:inset 3px 0 0 #A23B2E}.card .warn{color:#A23B2E;font-weight:700}
+.own{display:flex;gap:8px;margin:14px 0}.own button{flex:1;min-height:52px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--deep);font-weight:650;display:flex;align-items:center;justify-content:center;gap:6px}
+.own i{font-style:normal;background:var(--brass);color:#fff;border-radius:10px;font-size:14px;padding:1px 8px}.own i:empty{display:none}
 .login{min-height:90vh;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:18px;padding:24px;text-align:center}
 .login img{width:200px;height:200px;border-radius:50%}
-.login h1{font:700 26px 'Pretendard Variable',sans-serif}
+.login h1{font:600 28px var(--serif)}
 </style>
 </head>
 <body>
@@ -82,7 +116,12 @@ function card(title, lines, right) {
   (lines || []).forEach(t => t && add(c, el('span', '', t)));
   return c;
 }
-function link(text, href) { const a = el('a', 'btn', text); a.href = href; a.target = '_blank'; a.rel = 'noopener'; return a; }
+const IC = { pin: 'M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11zM9.7 10a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0-4.6 0', cam: 'M4 8h3.5l1.5-2.5h6L16.5 8H20v11H4zM8.7 13.2a3.3 3.3 0 1 0 6.6 0a3.3 3.3 0 1 0-6.6 0', check: 'M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0M8.2 12.2l2.6 2.6 5-5.2', tel: 'M5 4.5h3.5l1.5 4-2 1.5a10 10 0 0 0 6 6l1.5-2 4 1.5V19a1.5 1.5 0 0 1-1.5 1.5A15.5 15.5 0 0 1 3.5 6 1.5 1.5 0 0 1 5 4.5z' };
+function ico(k) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'i'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = '<path d="' + IC[k] + '"/>'; return s; }
+function btn(cls, text, k) { const b = el('button', cls); if (k) b.append(ico(k)); b.append(text); return b; }
+function link(text, href, k) { const a = el('a', 'btn'); if (k) a.append(ico(k)); a.append(text); a.href = href; a.target = '_blank'; a.rel = 'noopener'; return a; }
+const MARK = '<svg class="mk" viewBox="0 0 72 72" aria-label="커피브로스"><circle cx="36" cy="36" r="31.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M36 4.5C23 22 49 50 36 67.5" fill="none" stroke="currentColor" stroke-width="1.8"/><g font-family="Cormorant Garamond,Georgia,serif" font-weight="600" font-size="25" fill="currentColor" text-anchor="middle"><text x="20.5" y="44.6">C</text><text x="51" y="44.6">B</text></g></svg>';
+const chip = st => el('em', 'chip' + (/새/.test(st) ? ' new' : /대기|보류/.test(st) ? ' wait' : ''), st);
 
 async function api(op, arg) {
   // 머리글을 붙이지 않는다 → 브라우저의 사전 확인(preflight) 없이 Apps Script 로 감
@@ -125,10 +164,10 @@ async function start() {
 const MONEY = [['misu', '미수'], ['bill', '청구'], ['rent', '렌탈']];
 // 메뉴 선 그림 (24×24)
 const ICON = {
-  home: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+  home: 'M8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4',
   report: 'M6 4h9l3 3v13H6zM9 11h6M9 15h4',
   intake: 'M6 4h9l3 3v13H6zM9 11h6M9 15h4',
-  client: 'M4 20V9l8-5 8 5v11M9 20v-6h6v6',
+  client: 'M6 8.5a3 3 0 1 0 6 0a3 3 0 1 0-6 0M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5M15.5 6a3 3 0 0 1 0 5.6M17.5 14.4c1.6.7 2.6 2.3 3 4.6',
   money: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
   board: 'M5 20v-7M12 20V5M19 20v-10',
   order: 'M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9',
@@ -154,7 +193,7 @@ function subs() {   // 접수 탭 안 칸
 function tabs() {
   const t = [['home', '오늘']];
   if (subs().length) t.push(['intake', '접수']);
-  if (MONEY.some(m => me.can[m[0]])) t.push(['money', '돈']);   // 금액 권한 없으면 탭 자체가 없음
+  if (MONEY.some(m => me.can[m[0]])) t.push(['money', '정산']);   // 금액 권한 없으면 탭 자체가 없음
   if (me.can.client) t.push(['client', '거래처']);
   return t;
 }
@@ -165,14 +204,18 @@ function marks(c, key, what) {
   const done = TM().k[key], bar = el('div', 'acts'), msg = el('p', 'note');
   msg.setAttribute('role', 'status');
   if (done) return add(c, el('span', 'warn', done));
-  ['했음', '미룸', '모름'].forEach(st => { const b = el('button', 'btn' + (st === '했음' ? ' fill' : ''), st); b.onclick = async () => {
+  ['했음', '미룸', '모름'].forEach(st => { const b = st === '했음' ? btn('btn fill', st, 'check') : btn('btn', st); b.onclick = async () => {
     bar.querySelectorAll('button').forEach(z => z.disabled = true); msg.textContent = '저장 중…';
     try { const r = await api('tmark', JSON.stringify({ what, st })); const m = TM(); m.k[key] = st + ' 기록함 (' + String(r.at).slice(11) + ')'; localStorage.setItem('tm', JSON.stringify(m)); bar.remove(); msg.textContent = m.k[key]; }
     catch (e) { if (e.message === 'auth') return login(say(e)); bar.querySelectorAll('button').forEach(z => z.disabled = false); msg.textContent = say(e); }
   }; add(bar, b); });
   return add(c, bar, msg);
 }
-const intakeCard = x => card(x.name || '(상호 없음)', [x.at + ' 접수 · ' + (x.from || ''), x.visit ? '방문 ' + x.visit : '방문일 없음', x.state + (x.who ? ' · ' + x.who : '')]);
+const intakeCard = x => {
+  const c = add(el('div', 'card'), add(el('div', 'row'), el('b', '', x.name || '(상호 없음)'), x.state && chip(x.state)),
+    el('span', x.visit ? 'key' : '', x.visit ? x.visit + ' 방문' : '방문일 아직 없음'), el('span', '', x.at + ' ' + (x.from ? x.from + '로 ' : '') + '접수'));
+  return add(c, el('span', 'who', x.who ? '담당 ' + x.who : '담당 정하기 전'));
+};
 
 /** 자료를 불러와 box 에 그린다. */
 async function load(box, op, draw, arg) {
@@ -188,25 +231,30 @@ const DRAW = {
     const mineCal = ok(d.cal).filter(x => (x.staff || []).includes(d.me));
     const mineOpen = ok(d.open).filter(x => String(x.who).includes(d.me));
     const count = (cal, open) => '오늘 ' + cal.filter(x => x.today).length + '건 · 내일 ' + cal.filter(x => !x.today).length + '건 · 접수 ' + open.length + '건';
+    let next = true;   // 오늘 첫 일정만 그린 띠
     const event = x => {
-      const c = card(x.title, [x.at, x.where]);
-      const acts = add(el('div', 'acts'), x.where && link('길 안내', 'https://map.naver.com/p/search/' + encodeURIComponent(x.where)));
-      if (canReport()) { const b = el('button', 'btn fill', '현장보고'); b.onclick = () => { form = reportForm(x.title); isub = 'report'; go('intake'); }; add(acts, b); }
+      const [day, time] = String(x.at).split(' ');
+      const c = add(el('div', 'card'), add(el('div', 'time'), el('strong', '', time || x.at), time && el('small', '', day)), el('b', '', x.title), x.where && el('span', '', x.where));
+      if (x.today && next) { c.classList.add('now'); next = false; }
+      const acts = add(el('div', 'acts'), x.where && link('길 안내', 'https://map.naver.com/p/search/' + encodeURIComponent(x.where), 'pin'));
+      if (canReport()) { const b = btn(c.classList.contains('now') ? 'btn fill' : 'btn', '현장보고', 'cam'); b.onclick = () => { form = reportForm(x.title); isub = 'report'; go('intake'); }; add(acts, b); }
       if (acts.children.length) add(c, acts);
       return c;
     };
     const intake = intakeCard;
     const sec = (to, title, list, none, draw) => {
       if (!list) return;                       // 권한이 없으면 서버가 아예 안 보냄
-      to.push(el('h2', '', title));
+      to.push(add(el('h2', '', title), list.length ? el('small', '', list.length + '건') : null));
       if (list.err) return to.push(el('p', 'note', '이 칸을 불러오지 못했습니다.'));
       to.push(...(list.length ? list.map(draw) : [el('p', 'note', none)]));
     };
     const mine = [];
     if (d.me) {                                 // d.me 를 보내는 서버부터 '내 할 일'
-      add(box, add(el('div', 'card'), el('b', '', '내 할 일'), el('span', '', count(mineCal, mineOpen))));
+      const sum = el('div', 'sum');
+      [['오늘', mineCal.filter(x => x.today).length], ['내일', mineCal.filter(x => !x.today).length], ['내 접수', mineOpen.length]].forEach(([k, v]) => add(sum, add(el('div'), add(el('strong', '', v), el('small', '', '건')), el('span', '', k))));
+      document.querySelector('header').append(sum);
       sec(mine, '내 일정', d.cal && (d.cal.err ? d.cal : mineCal), '오늘·내일 맡은 일정이 없습니다.', event);
-      if (mineOpen.length) sec(mine, '할 일 · 내 접수', mineOpen, '', x => marks(intake(x), 'i:' + x.at + ':' + x.name, (x.name || '') + ' 접수 ' + x.at));
+      if (mineOpen.length) sec(mine, '내 접수, 오늘 처리', mineOpen, '', x => marks(intake(x), 'i:' + x.at + ':' + x.name, (x.name || '') + ' 접수 ' + x.at));
       const free = ok(d.cal).filter(x => !x.rent && !(x.staff || []).length);
       if (free.length) sec(mine, '담당 미정', free, '', event);
     }
@@ -275,8 +323,9 @@ const DRAW = {
   clients(box, d) {
     add(box, el('p', 'note', (d.total != null ? d.total + '곳 찾음' + (d.total > 30 ? ' (30곳만 보임). ' : '. ') : '') + d.note));
     d.rows.forEach(x => {
-      const c = card(x.name, [x.addr, x.boss, x.tel, x.item && '소모품: ' + x.item, x.note], x.misu && x.misu !== '0' ? '옛 미수 ' + x.misu : '');
-      add(box, add(c, add(el('div', 'acts'), x.tel && link('전화', 'tel:' + x.tel.replace(/[^\d+]/g, '')), x.addr && link('길 안내', 'https://map.naver.com/p/search/' + encodeURIComponent(x.addr)))));
+      const c = add(el('div', 'card big'), add(el('div', 'row'), el('b', '', x.name), x.misu && x.misu !== '0' ? chip('옛 미수 ' + x.misu) : null)), dl = el('dl');
+      [['전화', x.tel, 'tel'], ['주소', x.addr], ['담당', x.boss], 0, ['장비', x.note], ['소모품', x.item]].forEach(r => r ? r[1] && add(dl, el('dt', '', r[0]), el('dd', r[2] || '', r[1])) : add(dl, el('hr')));   // 위: 연락, 아래: 관리
+      add(box, add(c, dl, add(el('div', 'acts'), x.tel && Object.assign(link('전화 걸기', 'tel:' + x.tel.replace(/[^\d+]/g, ''), 'tel'), { className: 'btn fill' }), x.addr && link('길 안내', 'https://map.naver.com/p/search/' + encodeURIComponent(x.addr), 'pin'))));
     });
   },
   watch(box, d) {
@@ -644,7 +693,8 @@ function go(k) { tab = k; render(); scrollTo(0, 0); }
 function render() {
   const t = tabs(), all = me.owner ? t.concat(EXTRA) : t; if (!all.some(x => x[0] === tab)) tab = 'home';
   const today = new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
-  const head = add(el('header'), el('h1', '', all.find(x => x[0] === tab)[1]), el('p', '', today + ' · ' + (me.owner ? '대표님' : me.name + '님')));
+  const head = add(el('header'), add(el('p'), el('span', '', today), el('i', '', me.owner ? '대표님' : me.name + '님')), el('h1', '', all.find(x => x[0] === tab)[1]));
+  head.insertAdjacentHTML('beforeend', MARK);
   const main = el('main'), nav = el('nav');
   t.forEach(([k, n]) => { const b = el('button'); b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICON[k] + '"/></svg>'; add(b, el('span', '', n)); if (k === tab || (k === 'home' && !t.some(x => x[0] === tab))) b.setAttribute('aria-current', 'page'); b.onclick = () => go(k); add(nav, b); });
   app.replaceChildren(head, main, nav);
