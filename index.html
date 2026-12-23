@@ -72,6 +72,7 @@ select,textarea,.part input{font:inherit;width:100%;min-height:52px;border-radiu
 input{width:100%;min-height:52px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);padding:0 14px}
 input:focus{border-color:var(--green);outline:0}
 form{display:flex;gap:8px;margin-top:16px}form .btn{flex:none;min-width:84px}
+.acts.fd{flex-wrap:wrap}.acts.fd .btn{flex:1 1 auto;white-space:nowrap;padding:0 12px}
 /* 거래처 상세: 이름표 칸 + 값 */
 .card dl hr{grid-column:1/-1;border:0;border-top:1px solid var(--paper);margin:2px 0}
 .card dl{display:grid;grid-template-columns:64px 1fr;gap:14px 12px;margin-top:14px;padding-top:14px;border-top:1px solid var(--paper)}
@@ -102,7 +103,9 @@ const API = 'https://script.google.com/macros/s/AKfycbxhB2KOa89SdP2pHstZMGZoY9zx
 
 // 구글 증표는 1시간짜리. 앱을 닫았다 다시 열어도 그 안에는 다시 로그인하지 않는다
 const P = new URLSearchParams(location.search).get('p') || '';   // 대표의 업체 화면 미리보기(서버가 대표에게만 허락)
-let token = localStorage.getItem('t') || '', me = null, tab = 'home', sub = '', first = null;
+// 12/23 대표: 앱은 '찾기'와 '견적'만. 현장보고·접수·발주·오늘은 메뉴만 끔(현장보고는 텔레그램으로). false 로 바꾸면 옛 메뉴로 돌아간다
+const SIMPLE = true;
+let token = localStorage.getItem('t') || '', me = null, tab = SIMPLE ? 'client' : 'home', found = null, sub = '', first = null;
 // 지난번 첫 화면을 저장해 두고 바로 보여 준다. 로그인한 사람 것만 꺼낸다
 const account = () => { try { return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub; } catch (e) { return ''; } };
 const saved = () => { try { const c = JSON.parse(localStorage.getItem('c')); return c && c.sub === account() && c.day === new Date().toDateString() ? c : null; } catch (e) { return null; } };
@@ -133,7 +136,7 @@ const SAY = { denied: '이 계정에는 권한이 없습니다. 대표님께 초
 const say = e => SAY[e.message] || '불러오지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.';
 
 function login(msg) {
-  token = ''; me = null; localStorage.removeItem('t'); localStorage.removeItem('c'); localStorage.removeItem('tm');   // 다른 사람이 같은 폰으로 들어와도 지난 화면이 안 보이게
+  token = ''; me = null; found = null; localStorage.removeItem('t'); localStorage.removeItem('c'); localStorage.removeItem('tm');   // 다른 사람이 같은 폰으로 들어와도 지난 화면이 안 보이게
   const box = el('div', 'login'), img = el('img'), slot = el('div');
   img.src = 'icon.png'; img.alt = '커피브로스';
   add(box, img, el('h1', '', '커피브로스 ERP'), el('p', 'note', msg || '대표가 초대한 구글 계정만 들어올 수 있습니다.'), slot, installCard());
@@ -149,8 +152,9 @@ async function start() {
   const old = P ? null : saved();
   if (old) { me = old.me; render(); } else app.replaceChildren(el('p', 'note', '불러오는 중입니다…'));
   try {
-    const d = await api('boot');
+    const d = await api(SIMPLE ? 'me' : 'boot');   // 'me' = 사람 확인만(달력·접수를 안 읽어 빠르다)
     if (d.partner) return partnerApp(d);   // 외부 업체: 화면 자체가 다르다. 우리 메뉴·자료는 하나도 없음
+    if (SIMPLE) { const chg = !old || JSON.stringify(old.me) !== JSON.stringify(d); me = d; keep(d); if (chg) render(); return; }
     const same = old && JSON.stringify([old.me, old.today]) === JSON.stringify([d.me, d.today]);
     me = d.me; keep(d.me, d.today);
     if (!same) { first = d.today; render(); }
@@ -174,7 +178,7 @@ const ICON = {
   quote: 'M7 3h10v18H7zM10 8h4M10 12h4M10 16h2',
   decide: 'M5 12l4 4 10-10M4 20h16'
 };
-const canReport = () => me.report && me.can.intake === 2;   // me.report 는 저장을 할 줄 아는 서버만 보낸다
+const canReport = () => !SIMPLE && me.report && me.can.intake === 2;   // me.report 는 저장을 할 줄 아는 서버만 보낸다
 let wsub = 'staff', wdata = null;   // 관제판: 보던 칸, 2분 동안은 받은 자료를 다시 쓴다
 const hm = () => new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit' });   // 저장 시각(한국시간)
 let rdone = '';   // 현장보고 저장 완료 문구
@@ -191,6 +195,7 @@ function subs() {   // 접수 탭 안 칸
   return s;
 }
 function tabs() {
+  if (SIMPLE) return [me.can.client && ['client', '찾기'], (me.owner || me.can.intake) && ['quote', '견적'], me.owner && ['decide', '결정']].filter(Boolean);   // 12/23 대표: "결정만 남겨" → 정산·경영·오늘은 대표 화면에서도 메뉴만 끔
   const t = [['home', '오늘']];
   if (subs().length) t.push(['intake', '접수']);
   if (MONEY.some(m => me.can[m[0]])) t.push(['money', '정산']);   // 금액 권한 없으면 탭 자체가 없음
@@ -328,6 +333,38 @@ const DRAW = {
       add(box, add(c, dl, add(el('div', 'acts'), x.tel && Object.assign(link('전화 걸기', 'tel:' + x.tel.replace(/[^\d+]/g, ''), 'tel'), { className: 'btn fill' }), x.addr && link('길 안내', 'https://map.naver.com/p/search/' + encodeURIComponent(x.addr), 'pin'))));
     });
   },
+  find(box, d) {
+    if (d.note) add(box, el('p', 'note', d.note));
+    if (!d.rows.length) return d.note || add(box, el('p', 'note', '찾은 곳이 없습니다. 상호 일부나 동네 이름으로 다시 찾아 보세요.'));
+    add(box, el('p', 'note', d.like ? '똑같은 이름은 없어 비슷한 곳을 보여 드립니다. ' + d.total + '곳' : d.total + '곳 찾음' + (d.total > 30 ? ' (30곳만 보임. 더 자세히 적어 주세요)' : '')));
+    d.rows.forEach(x => {
+      const c = add(el('div', 'card big'), add(el('div', 'row'), el('b', '', x.name))), dl = el('dl'), acts = el('div', 'acts');
+      const row = (k, v, cls) => v && add(dl, el('dt', '', k), el('dd', cls || '', v));
+      row(x.kind === '현장 주소' ? '현장' : '주소', x.addr);
+      x.tels.forEach(t => row(t.book ? '폰' : '전화', t.no + (t.who ? ' (' + t.who + ')' : ''), 'tel'));
+      if (!x.tels.length) row('전화', '적힌 번호 없음');
+      row('대표', x.boss); row('메모', x.note); row('소모품', x.item);
+      acts.classList.add('fd');
+      if (x.addr) add(acts, Object.assign(link('길 안내', 'https://map.naver.com/p/search/' + encodeURIComponent(x.addr), 'pin'), { className: 'btn fill' }));
+      x.tels.forEach(t => add(acts, Object.assign(link(x.tels.length > 1 ? '전화 ' + t.no.slice(-4) : '전화 걸기', 'tel:' + t.no.replace(/\D/g, ''), 'tel'), { target: '' })));
+      if (x.addr) { const b = el('button', 'btn', '주소 복사'); b.onclick = async () => { try { await navigator.clipboard.writeText(x.addr); b.textContent = '복사했습니다'; } catch (e) { b.textContent = '복사 안 됨'; } }; add(acts, b); }
+      add(c, dl, acts);
+      if (x.addr || !(x.tels[0] || {}).book) {     // 폰 연락처에만 있는 사람은 매장이 아니라서 뺀다
+        const b = el('button', 'btn', '지난 작업'), out = el('div');
+        b.onclick = async () => { b.disabled = true; await load(out, 'past', DRAW.past, [x.name].concat(x.also || []).join(' / ')); b.disabled = false; };
+        add(acts, b); add(c, out);
+      }
+      add(box, c);
+    });
+  },
+  past(box, d) {
+    if (!d.rows.length) return add(box, el('p', 'note', '최근 2년 달력에 이 이름으로 끝난 작업이 없습니다. 달력에 다른 이름으로 적혔을 수 있습니다.'));
+    const dl = el('dl');
+    if (d.mix) add(box, el('p', 'note', '이름이 같은 여러 지점이 섞여 있습니다. 지점 이름까지 넣어 찾으면 그곳만 나옵니다.'));
+    if (d.dev.length) add(dl, el('dt', '', '장비'), el('dd', '', d.dev.join(', ')));
+    d.rows.forEach(r => add(dl, el('dt', '', r.at.slice(2).replace(/-/g, '.')), add(el('dd'), el('b', '', r.title), r.work && el('p', '', r.work), r.who && el('p', 'note', r.who))));
+    add(box, dl, el('p', 'note', (d.total > d.rows.length ? '모두 ' + d.total + '건 중 최근 ' + d.rows.length + '건. ' : '') + '달력에 적힌 그대로입니다. 장비는 바뀌었을 수 있습니다.'));
+  },
   watch(box, d) {
     const ago = t => { const m = (Date.now() - t) / 60000; return m < 60 ? Math.max(1, m | 0) + '분 전' : m < 1440 ? (m / 60 | 0) + '시간 전' : (m / 1440 | 0) + '일 전'; };
     const ai = d.ai || { err: 1 }, staff = d.staff || { err: 1 };
@@ -338,14 +375,14 @@ const DRAW = {
     }
     if (wsub === 'staff') {
       if (staff.err) return add(box, el('p', 'note', '직원 칸을 불러오지 못했습니다.'));
-      const miss = staff.filter(x => x.miss).map(x => x.n);
-      add(box, el('p', 'note', miss.length ? '보고가 아직 없는 직원: ' + miss.join(', ') : '끝난 일정이 있는 직원은 모두 보고했습니다.'));
+      const miss = staff.filter(x => !SIMPLE && x.miss).map(x => x.n);
+      add(box, el('p', 'note', miss.length ? '보고가 아직 없는 직원: ' + miss.join(', ') : SIMPLE ? '현장보고는 텔레그램으로 받습니다. 여기는 달력 일정만 봅니다.' : '끝난 일정이 있는 직원은 모두 보고했습니다.'));
       staff.forEach(x => {
-        const c = card(x.n, [x.txt, '오늘 일정 ' + x.cnt + '건 · 현장보고 ' + x.rep.length + '건', ...x.rep.map(r => r.at + ' ' + r.cust + ' · ' + r.work)], x.state);
-        if (x.miss) { c.classList.add('bad'); add(c, el('span', 'warn', '끝난 일정이 있는데 오늘 보고가 없습니다')); }
+        const c = card(x.n, [x.txt, '오늘 일정 ' + x.cnt + '건' + (SIMPLE ? '' : ' · 현장보고 ' + x.rep.length + '건'), ...x.rep.map(r => r.at + ' ' + r.cust + ' · ' + r.work)], x.state);
+        if (x.miss && !SIMPLE) { c.classList.add('bad'); add(c, el('span', 'warn', '끝난 일정이 있는데 오늘 보고가 없습니다')); }
         add(box, c);
       });
-      return add(box, el('p', 'note', '달력 시간과 직원이 앱에 올린 현장보고만 봅니다. 위치 추적은 하지 않습니다.'));
+      return add(box, el('p', 'note', (SIMPLE ? '달력 시간만 봅니다.' : '달력 시간과 직원이 앱에 올린 현장보고만 봅니다.') + ' 위치 추적은 하지 않습니다.'));
     }
     if (ai.err) return add(box, el('p', 'note', 'AI 칸을 불러오지 못했습니다.'));
     const LAB = { go: '일하는 중', idle: '조용함', bad: '멈춘 듯' };
@@ -398,7 +435,8 @@ const VIEW = {
     }
     const d = first || (saved() || {}).today; first = null;
     if (d) return DRAW.today(box, d);
-    load(box, 'today', (b, t) => { keep(me, t); DRAW.today(b, t); });
+    const body = el('div'); add(box, body);   // 위 단추(결정·경영·진척)를 지우지 않게 따로
+    load(body, 'today', (b, t) => { keep(me, t); DRAW.today(b, t); });
   },
   report(box) {
     const list = el('div');
@@ -461,6 +499,15 @@ const VIEW = {
     load(body, 'q.boot', (b, d) => { pd = d; draw(); });
   },
   client(box) {
+    if (SIMPLE) {
+      draftCard(box);
+      if (found) return add(box, found);          // 견적에 다녀와도 찾은 것이 그대로
+      const f = el('form'), i = el('input'), b = el('button', 'btn fill', '찾기'), out = el('div');
+      i.type = 'search'; i.placeholder = '상호, 동네, 전화, 담당자'; i.enterKeyHint = 'search'; i.setAttribute('aria-label', '거래처 찾기');
+      f.onsubmit = async e => { e.preventDefault(); if (b.disabled) return; b.disabled = true; i.blur(); await load(out, 'find', DRAW.find, i.value); b.disabled = false; };
+      found = add(el('div'), add(f, i, b), out);
+      return add(box, found);
+    }
     const f = el('form'), i = el('input'), out = el('div');
     i.type = 'search'; i.placeholder = '상호, 전화, 동네'; i.setAttribute('aria-label', '거래처 찾기');
     add(f, i, el('button', 'btn fill', '찾기'));
@@ -469,6 +516,16 @@ const VIEW = {
   }
 };
 
+/** 메뉴를 끄기 전에 쓰다 만 현장보고가 이 폰에 남아 있으면 보여 준다(12/23). 지우기를 누르기 전에는 없어지지 않는다. */
+function draftCard(box) {
+  let d = null; try { d = JSON.parse(localStorage.getItem('draft')); } catch (e) {}
+  const text = d && (d.text != null ? d.text : Object.values(d).filter(v => typeof v === 'string').join('\n')); if (!text || !text.trim()) return;
+  const c = card('보내지 않은 현장보고가 있습니다', ['복사해서 텔레그램 방에 붙여 넣어 주세요.']), p = el('p', '', text), cp = el('button', 'btn fill', '복사'), rm = el('button', 'btn', '지우기');
+  p.style.cssText = 'white-space:pre-wrap;margin-top:10px;user-select:text;-webkit-user-select:text';
+  cp.onclick = async () => { try { await navigator.clipboard.writeText(text); cp.textContent = '복사했습니다'; } catch (e) { cp.textContent = '글을 길게 눌러 복사해 주세요'; } };
+  rm.onclick = () => { if (confirm('이 보고를 지울까요? 되돌릴 수 없습니다.')) { localStorage.removeItem('draft'); c.remove(); } };
+  add(box, add(c, p, add(el('div', 'acts'), cp, rm)));
+}
 /** 현장보고 = 문자 한 덩어리(12/17 대표: 틀보다 문자, 키인 최소·빠르고 정확하게). 서버가 읽어 정리해 보여 주고, 확인 뒤 저장. */
 function reportForm(cust, edit) {   // edit = { row, at, text }: 이미 저장된 보고 고치기(12/18)
   const f = el('form', 'report'), t = el('textarea'), msg = el('p', 'note'), out = el('div');
@@ -636,7 +693,7 @@ const PVIEW = {
         go.onclick = async () => {
           go.disabled = true; m2.textContent = '견적서를 만드는 중입니다…';
           try { const s = await api(pre + 'save', t.value); m2.textContent = s.no + ' 저장했습니다 (' + hm() + ')'; go.remove(); pdfButtons(out, s); ptext = ''; }
-          catch (e2) { go.disabled = false; m2.textContent = say(e2); }
+          catch (e2) { if (pre === 'q.' && e2.message === 'auth') return login(say(e2)); go.disabled = false; m2.textContent = say(e2); }
         };
         add(out, add(el('div', 'acts'), go), m2);
       } catch (e3) { if (e3.message === 'auth') return login(say(e3)); msg.textContent = say(e3); }
@@ -648,7 +705,7 @@ const PVIEW = {
       if (!d.length) return add(b, el('p', 'note', '아직 만든 견적이 없습니다.'));
       d.forEach(x => {
         const c = card(x.to, [x.no + ' · ' + x.at, x.state], won(x.total)), btn = el('button', 'btn', '견적서 다시 받기'), slot = el('div');
-        btn.onclick = async () => { btn.disabled = true; try { const r = await api(pre + 'pdf', x.no); btn.remove(); pdfButtons(slot, r); } catch (e) { btn.disabled = false; } };
+        btn.onclick = async () => { btn.disabled = true; try { const r = await api(pre + 'pdf', x.no); btn.remove(); pdfButtons(slot, r); } catch (e) { if (pre === 'q.') { if (e.message === 'auth') return login(say(e)); btn.textContent = '받지 못했습니다. 다시 누르기'; } btn.disabled = false; } };
         add(b, add(c, add(el('div', 'acts'), btn), slot));
       });
     });
@@ -691,12 +748,13 @@ function installCard() {
 
 function go(k) { tab = k; render(); scrollTo(0, 0); }
 function render() {
-  const t = tabs(), all = me.owner ? t.concat(EXTRA) : t; if (!all.some(x => x[0] === tab)) tab = 'home';
+  const t = tabs(), all = me.owner ? t.concat(EXTRA) : t; if (!t.length) return app.replaceChildren(el('p', 'note', SAY.denied));
+  if (!all.some(x => x[0] === tab)) tab = t[0][0];
   const today = new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
   const head = add(el('header'), add(el('p'), el('span', '', today), el('i', '', me.owner ? '대표님' : me.name + '님')), el('h1', '', all.find(x => x[0] === tab)[1]));
   head.insertAdjacentHTML('beforeend', MARK);
   const main = el('main'), nav = el('nav');
-  t.forEach(([k, n]) => { const b = el('button'); b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICON[k] + '"/></svg>'; add(b, el('span', '', n)); if (k === tab || (k === 'home' && !t.some(x => x[0] === tab))) b.setAttribute('aria-current', 'page'); b.onclick = () => go(k); add(nav, b); });
+  t.forEach(([k, n]) => { const b = el('button'); b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICON[k] + '"/></svg>'; const lb = el('span', '', n); add(b, lb); if (SIMPLE && k === 'decide') { const put = () => { if (dcount) lb.textContent = n + ' ' + dcount; }; put(); if (dcount == null) api('dlist').then(x => { dcount = x.wait.length; put(); }).catch(() => {}); } if (k === tab || (k === 'home' && !t.some(x => x[0] === tab))) b.setAttribute('aria-current', 'page'); b.onclick = () => go(k); add(nav, b); });
   app.replaceChildren(head, main, nav);
   VIEW[tab](main);
 }
