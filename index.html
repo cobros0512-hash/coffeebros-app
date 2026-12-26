@@ -202,7 +202,7 @@ function tabs() {
   if (me.can.client) t.push(['client', '거래처']);
   return t;
 }
-const EXTRA = [['decide', '결정'], ['board', '경영']];   // 대표만: 아래 탭엔 없고 오늘 위 단추로 들어감(서버도 대표만 답함)
+const EXTRA = [['decide', '결정'], ['board', '경영'], ['misu', '받을 돈']];   // 대표만: 아래 탭엔 없고 오늘 위 단추로 들어감(서버도 대표만 답함)
 const TM = () => { const day = new Date().toDateString(); try { const m = JSON.parse(localStorage.getItem('tm')); if (m && m.day === day) return m; } catch (e) {} return { day, k: {} }; };
 /** 할 일 카드 아래 [했음][미룸][모름] → 서버가 운영DB '변경이력'에 한 줄. 오늘 누른 것은 이 폰에서 결과만 보인다. */
 function marks(c, key, what) {
@@ -308,9 +308,14 @@ const DRAW = {
       add(box, add(el('div', 'acts'), b), rest);
     }
   },
-  misu(box, d) {
-    add(box, add(el('div', 'hero'), el('strong', '', won(d.sum))), el('p', 'note', d.rows.length + '줄 · 금액이 빈 줄 ' + d.blank + '줄. ' + d.note));
-    add(box, ...d.rows.map(x => card(x.name, [x.date + ' · ' + (x.by || ''), x.amount || '금액이 비어 있음'], x.won ? won(x.won) : '')));
+  misu(box, d) {                              // 12/24 대표: 현금 미수와 계산서 미수를 같이
+    const c = d.cash, late = l => l.filter(x => x.late).length;
+    const head = (t, l, sum) => el('h2', '', t + ' ' + l.length + '건 · ' + won(sum) + (late(l) ? ' · 기한 지남 ' + late(l) + '건' : ''));
+    const row = (x, lines) => { const k = card(x.name, lines, x.won ? won(x.won) : ''); if (x.late) { k.classList.add('bad'); add(k, el('span', 'warn', '받을 날이 지났습니다')); } return k; };
+    add(box, add(el('div', 'hero'), el('span', '', '받을 돈'), el('strong', '', won(d.sum + (c ? c.sum : 0))), el('span', 'note', '계산서 ' + won(d.sum) + (c ? ' + 현금 ' + won(c.sum) : ''))));
+    if (d.blank) add(box, el('p', 'note', '금액이 빈 줄 ' + d.blank + '줄은 합계에 없습니다.'));
+    if (c) add(box, head('현금 미수', c.rows, c.sum), ...(c.rows.length ? c.rows.map(x => row(x, [x.date + ' · ' + x.what, x.paid ? '받을 돈 ' + won(x.total) + ' 중 ' + won(x.paid) + ' 받음' : '', x.dup && '계산서 미수에도 같은 건이 있어 합계에서 뺐습니다'])) : [el('p', 'note', '현금으로 못 받은 돈이 없습니다.')]));
+    add(box, head('계산서 미수', d.rows, d.sum), ...d.rows.map(x => row(x, [x.date + (x.state === '일부입금' ? ' · ' + x.amount : ''), x.won ? '' : '금액이 비어 있음'])));
     if (d.check && d.check.rows.length) {
       add(box, el('h2', '', '확인 필요 ' + d.check.rows.length + '건 · ' + won(d.check.sum)), el('p', 'note', '입금을 못 찾은 계산서입니다. 위 합계에는 넣지 않았습니다.'));
       add(box, ...d.check.rows.map(x => card(x.name, [x.date, x.why], won(x.won))));
@@ -473,8 +478,10 @@ const VIEW = {
     if (d) return DRAW.list(body, d);
     load(body, 'today', (b, t) => { keep(me, t); DRAW.list(b, t); });
   },
+  misu: box => load(box, 'misu', DRAW.misu),
   decide(box) {                               // 대표 결정(12/18): 대기·보류 카드에 예/보류/아니오 + 메모 한 줄
     load(box, 'dlist', (b, d) => {
+      if (SIMPLE) { const m = add(el('button', 'hero'), el('span', '', '받을 돈 보기 (현금 미수 + 계산서 미수)')); m.onclick = () => go('misu'); add(b, m); }
       if (!d.wait.length) add(b, el('p', 'note', '지금 결정할 것이 없습니다.'));
       d.wait.forEach(x => {
         const c = card(x.no + '. ' + x.what, [x.area + ' · ' + x.at, x.rec && '추천: ' + x.rec, x.st === '보류' && '보류함 ' + x.ans + (x.memo ? ' · ' + x.memo : '')], x.st === '보류' ? '보류' : '');
